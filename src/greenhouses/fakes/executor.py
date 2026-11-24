@@ -43,7 +43,7 @@ class InMemoryExecutor:
         # A boundary reports failure rather than crashing the run.
         try:
             payload = self._role.produce(request)
-        except Exception as error:  # noqa: BLE001
+        except Exception as error:
             self._executions[execution_id] = _Execution(
                 state=ExecutionState.FAILED,
                 detail=f"the role failed with {type(error).__name__}",

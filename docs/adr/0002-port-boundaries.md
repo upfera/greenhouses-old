@@ -20,7 +20,7 @@ runtime (and, for the role contract, by an executor adapter):
 | --- | --- | --- |
 | `WorkItemProvider` | `read`, `publish` | `RunService` (steps 4, 9, 10) and `Dispatcher` (a scheduled scan reads the item to derive the trigger) |
 | `Executor` | `start`, `poll`, `result`, `stop` | `RunService` (step 7) |
-| `RunStateStore` | `get`, `put`, `last_sequence` | `RunService` (record keeping, duplicate and out-of-order handling) |
+| `RunStateStore` | `get`, `put`, `begin`, `last_sequence` | `RunService` (record keeping, duplicate and out-of-order handling) |
 | `LeaseStore` | `acquire`, `release`, `is_current` | `RunService` (steps 5, 10, and release) |
 | `SecretStore` | `resolve` | `RunService` builds `GrantedSecrets` from it (step 6) |
 | `ArtifactStore` | `save`, `load` | `RunService` (step 8) |

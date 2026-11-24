@@ -24,9 +24,9 @@ triggers for a work item. `Dispatcher` is the only place triggers are built:
 
 ### Duplicate delivery
 
-`RunService.run` first asks `RunStateStore.get(trigger_id)`. A recorded record is returned
+`RunService.run` starts with `RunStateStore.begin(new_record)`. A recorded record is returned
 unchanged, so a duplicate delivery performs no second effect and reports the recorded outcome.
-Because `finalized` is terminal, a recorded record is always a completed run.
+Because `finalized` is terminal, a recorded record is a completed run once it is finalized; a run still in flight is returned as it stands.
 
 ### Out-of-order delivery
 

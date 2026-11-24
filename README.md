@@ -10,7 +10,7 @@ This repository currently provides the core foundation: the generic contracts (`
 orchestrates the eleven-step lifecycle, one synthetic role, in-memory implementations of every
 port, and the installable `greenhouses` command. The flow runs end to end offline through
 `greenhouses run`, with no network and no vendor service. Real provider and executor adapters,
-manifests and the full operator workflow are later work; the contracts and boundaries are frozen
+manifests and the full operator workflow are later work; the contracts and boundaries of the core are settled for this foundation, while the manifest system and the operator workflow remain open
 so those can be added without reshaping the core.
 
 ## Prerequisites

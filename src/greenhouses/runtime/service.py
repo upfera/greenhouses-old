@@ -131,12 +131,16 @@ class RunService:
             record = self._publish(record, trigger, artifact, lease)
             return self._finalize(record, Finalization.PUBLISHED, "published")
         except GreenhousesError as error:
-            return self._finalize(record, _outcome_for(error), type(error).__name__)
-        except Exception as error:  # noqa: BLE001 - a trust boundary fails closed
+            return self._finalize(self._current(record), _outcome_for(error), type(error).__name__)
+        except Exception as error:
             # An executor or port is a boundary: an unexpected error is a failed
             # run, not a crash. The message is omitted so nothing it carries,
             # including a secret, can reach the recorded state.
-            return self._finalize(record, Finalization.FAILED, f"unexpected {type(error).__name__}")
+            return self._finalize(
+                self._current(record),
+                Finalization.FAILED,
+                f"unexpected {type(error).__name__}",
+            )
         finally:
             if lease is not None:
                 self._leases.release(lease)
@@ -272,6 +276,15 @@ class RunService:
         return self._advance(record, RunState.PUBLISHED)
 
     # The record-keeping helpers.
+    def _current(self, record: RunRecord) -> RunRecord:
+        """Return the latest stored record for this run.
+
+        A step advances the state and then performs the risky call, so when that call
+        raises, the caller's copy is one state behind the persisted one. Finalizing over
+        the stale copy would drop the state the run actually entered from its history.
+        """
+        return self._runs.get(record.trigger_id) or record
+
     def _begin(self, trigger: Trigger) -> tuple[RunRecord, bool]:
         record = RunRecord(
             run_id=trigger.trigger_id,

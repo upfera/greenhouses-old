@@ -25,8 +25,7 @@ same abstraction:
   unreachable from an execution through this object: the store is not a field and not
   a closure over one. Isolation from other code in the same interpreter is not something
   an object can provide, so the boundary that holds is the executor's process isolation
-  (RFC section 6); the in-process fakes simulate that boundary, they do not replace it.
-  hold both kinds, which is exactly why the executor must not receive it.
+  (the executor runs out of process, so the supervisor's environment is not its environment); the in-process fakes simulate that boundary, they do not replace it.
 
 ### Grants are declared and run-scoped
 

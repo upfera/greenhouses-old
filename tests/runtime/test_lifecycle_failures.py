@@ -204,3 +204,14 @@ def test_an_execution_is_stopped_when_polling_fails() -> None:
 
     assert record.finalization is Finalization.FAILED
     assert executor.stopped == ["failing-poll"]
+
+
+def test_the_history_contains_executing_when_the_executor_fails() -> None:
+    """Step 7 must be visible in the history exactly when it did not succeed."""
+    harness = build_harness(executor=CrashingExecutor())
+
+    record = deliver(harness)
+
+    assert record.finalization is Finalization.FAILED
+    assert RunState.EXECUTING in record.history
+    assert record.history[-1] is RunState.FINALIZED
