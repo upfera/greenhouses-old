@@ -68,19 +68,15 @@ hashing at all. No new hashing code is introduced.
 - The fence makes takeover safe: an old holder's lease can never be mistaken for the current one.
 - A test harness advances a `ManualClock` to exercise expiry and takeover deterministically.
 
-## Concurrency model
+## Concurrency
 
-The service assumes one dispatcher per work item, single-threaded, and is written to be
-correct under that assumption:
+The in-memory stores are thread-safe: `begin`, `put`, `acquire` and `release` hold a lock, so two
+concurrent deliveries of one trigger cannot both start a run, and two concurrent acquisitions
+cannot both take a lease. The reusable contract suites assert exactly that with real threads and a
+barrier, so every adapter carries the same guarantee.
 
-- Starting a run is one atomic store operation, `RunStateStore.begin`, which returns the
-  stored record and whether this call created it. Two concurrent deliveries of one trigger
-  cannot both start a run: the loser receives the winner's record, the same outcome the
-  sequential path returns.
-- Lease acquisition is a single store operation with a monotonic fence per work item.
-- The fence the run holds travels with the publication request, so a provider that can
-  verify it rejects a publication from a superseded holder as part of the effect itself,
-  not after it. The in-memory provider records the fence; an out-of-process provider checks
-  it.
-- A store shared across processes must provide the same atomicity for `begin` and
-  `acquire`. That is the contract, not an implementation detail.
+`RunStateStore.begin` and `LeaseStore.acquire` are each one atomic operation. A store that is shared
+across processes must provide that atomicity; it is the contract, not an implementation detail.
+
+The service is driven with one dispatcher per work item. That is a property of how it is run, not a
+licence for the stores to be unsafe.
