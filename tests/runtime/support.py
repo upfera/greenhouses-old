@@ -7,7 +7,7 @@ well-behaved executor never takes.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
@@ -301,6 +301,7 @@ def deliver(
     item_id: str | None = None,
     automation: AutomationId | None = None,
     source: TriggerSource = TriggerSource.EVENT,
+    parameters: Mapping[str, str] | None = None,
 ) -> RunRecord:
     """Run a normalized trigger derived from the harness's defaults."""
     trigger = Trigger(
@@ -309,5 +310,6 @@ def deliver(
         item_id=item_id if item_id is not None else harness.item_id,
         source=source,
         sequence=sequence,
+        parameters=dict(parameters) if parameters else {},
     )
     return harness.service.run(trigger)

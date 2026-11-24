@@ -200,7 +200,7 @@ class RunService:
             role=configuration.role,
             snapshot=snapshot,
             secrets=granted_secrets(run_id=record.run_id, grants=grants, store=self._secrets),
-            parameters={**definition.parameters, **trigger.parameters},
+            parameters=_parameters(definition, trigger),
         )
         return self._advance(record, RunState.GRANTED), request
 
@@ -328,6 +328,18 @@ def _replaced(record: RunRecord, **changes: Any) -> RunRecord:
     """
     replaced: object = replace(record, **changes)
     return cast(RunRecord, replaced)
+
+
+def _parameters(definition: AutomationDefinition, trigger: Trigger) -> dict[str, str]:
+    """Merge a definition's parameters with a trigger's.
+
+    A definition is supervisor policy and a trigger is input, so the definition wins on
+    every key it sets; a trigger may only add keys the definition does not set.
+    """
+    added = {
+        key: value for key, value in trigger.parameters.items() if key not in definition.parameters
+    }
+    return {**added, **definition.parameters}
 
 
 def _summary(payload: Mapping[str, object]) -> str:

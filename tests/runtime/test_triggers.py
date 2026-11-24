@@ -117,3 +117,16 @@ def test_definition_parameters_reach_the_execution() -> None:
     deliver(harness)
 
     assert role.parameters == {"from_definition": "yes"}
+
+
+def test_a_definition_parameter_wins_over_a_trigger_parameter() -> None:
+    """A definition is supervisor policy; an event may not loosen it."""
+    role = ParameterRecordingRole()
+    harness = build_harness(
+        role=role,
+        definition=default_definition(parameters={"mode": "safe", "from_definition": "yes"}),
+    )
+
+    deliver(harness, parameters={"mode": "dangerous", "from_trigger": "yes"})
+
+    assert role.parameters == {"mode": "safe", "from_definition": "yes", "from_trigger": "yes"}

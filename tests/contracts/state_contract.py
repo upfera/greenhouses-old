@@ -65,6 +65,29 @@ class RunStateStoreContract:
         store.put(contract_record("older", sequence=1))
         assert store.last_sequence(_ITEM) == 3
 
+    def test_begin_creates_and_reports_it_created(self, store: RunStateStore) -> None:
+        record = contract_record()
+
+        stored, created = store.begin(record)
+
+        assert created is True
+        assert stored == record
+        assert store.get(record.trigger_id) == record
+
+    def test_begin_returns_the_existing_record_unchanged(self, store: RunStateStore) -> None:
+        record = contract_record()
+        store.begin(record)
+        other = contract_record(sequence=9, state=RunState.EXECUTING)
+
+        stored, created = store.begin(other)
+
+        assert created is False
+        assert stored == record
+        assert store.get(record.trigger_id) == record
+
+    # The concurrent case belongs with the thread-safety guarantee the in-memory stores
+    # must provide; it is added together with that guarantee, not before it.
+
 
 class LeaseStoreContract:
     """Behaviours every lease adapter must have."""

@@ -57,3 +57,15 @@ can be designed against the automations that need it, without reshaping the life
   `Configuration`, not changing the lifecycle or the ports.
 - The `parameters` mapping flows from a trigger into an `ExecutionRequest` unchanged, ready to be
   validated by a schema later.
+
+## Trigger parameters never override the definition
+
+A definition is supervisor policy; a trigger is input arriving from outside. When the two
+carry the same parameter, the definition wins, and a trigger may only add keys the definition
+does not set.
+
+The earlier merge, `{**definition.parameters, **trigger.parameters}`, gave the trigger the last
+word, so an event could turn `mode=safe` into `mode=dangerous`. That inverts the ownership the
+rest of the flow relies on: a run may act only on what the supervisor resolved, and an event
+may not widen it. Parameters carried by a trigger are additions to a policy, never a
+replacement for it.
