@@ -103,25 +103,21 @@ class RunService:
     def run(self, trigger: Trigger) -> RunRecord:
         """Run a normalized trigger and return its record.
 
-        A duplicate delivery returns the recorded outcome without re-running;
-        an older trigger than the last finalized one is recorded as superseded
-        and does not run.
+        A duplicate delivery returns the recorded outcome without re-running, decided by the
+        same atomic call that starts a run, so a concurrent delivery cannot start a second
+        one. An older trigger than the last finalized one is recorded as superseded and does
+        not run.
         """
-        recorded = self._runs.get(trigger.trigger_id)
-        if recorded is not None:
-            return recorded
+        record, created = self._begin(trigger)
+        if not created:
+            # A duplicate delivery, including one that raced us: return its record.
+            return record
         if trigger.sequence <= self._runs.last_sequence(trigger.item_id):
-            superseded = self._finalize(
-                self._begin(trigger)[0],
+            return self._finalize(
+                record,
                 Finalization.SUPERSEDED,
                 "an older trigger arrived after a newer one completed",
             )
-            return superseded
-
-        record, created = self._begin(trigger)
-        if not created:
-            # Another delivery won the race: return its record.
-            return record
         lease: Lease | None = None
         try:
             record, definition = self._resolve(record, trigger)
