@@ -208,5 +208,27 @@ def test_a_boundary_error_message_cannot_carry_a_secret_into_state() -> None:
     record = deliver(harness)
 
     assert record.finalization is Finalization.FAILED
-    assert record.detail == "ExecutionFailed"
+    assert record.detail.startswith("ExecutionFailed")
+    assert "[redacted]" in record.detail
+    assert EXECUTION_SECRET_VALUE not in record.detail
+
+
+class LeakingRole:
+    """Writes a granted secret value into its own payload."""
+
+    name = "leaking"
+
+    def produce(self, request: ExecutionRequest) -> Mapping[str, JsonValue]:
+        token = request.secrets.read(CAPABILITY).value
+        return {"summary": f"the token is {token}"}
+
+
+def test_a_result_carrying_a_granted_secret_is_refused() -> None:
+    """A secret value must not reach an artifact or a published summary."""
+    harness = build_harness(role=LeakingRole())
+
+    record = deliver(harness)
+
+    assert record.finalization is Finalization.FAILED
+    assert harness.provider.publications == []
     assert EXECUTION_SECRET_VALUE not in record.detail

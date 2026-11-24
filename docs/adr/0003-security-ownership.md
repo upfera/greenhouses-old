@@ -70,3 +70,12 @@ without ever handling a credential.
 - `fakes/local.py` and the tests deliberately seed a control-plane secret, so the negative test
   ("the executor could not read it") is meaningful.
 - A future real executor receives the same `GrantedSecrets` and inherits the same guarantees.
+
+## What redaction can and cannot see
+
+Secret values are removed from stored state and from artifacts **by exact value**: a run scans the
+result for the values it resolved and refuses a result that carries one, and it replaces those
+values in any message it records. A secret that a boundary transformed before writing it out —
+encoded, split, re-encoded — is outside what this can see. Process isolation of the executor is
+what covers the rest, and it is why a control-plane secret is unreachable rather than merely
+unwanted.

@@ -122,14 +122,14 @@ def test_an_execution_that_never_finishes_is_stopped_and_fails() -> None:
     _assert_lease_released(harness)
 
 
-def test_an_unexpected_port_error_fails_closed_without_leaking_it() -> None:
+def test_an_unexpected_port_error_fails_closed_and_records_the_message() -> None:
     harness = build_harness(executor=CrashingExecutor())
 
     record = deliver(harness)
 
     _assert_finalized(record, Finalization.FAILED)
     assert "RuntimeError" in record.detail
-    assert "misbehaved" not in record.detail
+    assert "misbehaved" in record.detail
     assert harness.provider.publications == []
     _assert_lease_released(harness)
 

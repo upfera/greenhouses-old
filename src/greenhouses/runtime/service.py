@@ -11,7 +11,7 @@ block releases the lease, so no run leaves a lease held.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from contextlib import suppress
 from dataclasses import replace
 from datetime import timedelta
@@ -45,7 +45,12 @@ from greenhouses.core.domain.lifecycle import (
     require_transition,
 )
 from greenhouses.core.domain.publication import Publication
-from greenhouses.core.domain.secrets import granted_secrets, issue_grants
+from greenhouses.core.domain.secrets import (
+    carries_a_secret,
+    granted_secrets,
+    issue_grants,
+    redact,
+)
 from greenhouses.core.domain.trigger import Trigger
 from greenhouses.core.ports.artifacts import ArtifactStore
 from greenhouses.core.ports.clock import Clock
@@ -108,6 +113,7 @@ class RunService:
         one. An older trigger than the last finalized one is recorded as superseded and does
         not run.
         """
+        request: ExecutionRequest | None = None
         record, created = self._begin(trigger)
         if not created:
             # A duplicate delivery, including one that raced us: return its record.
@@ -126,20 +132,24 @@ class RunService:
             record, lease = self._acquire(record, trigger, configuration)
             record, request = self._grant(record, trigger, definition, configuration, snapshot)
             record, output = self._execute(record, request)
+            self._refuse_leaked_secrets(output.payload, request)
             record, artifact = self._persist(record, trigger, output, snapshot)
             record = self._validate(record, trigger, artifact)
             record = self._publish(record, trigger, artifact, lease)
             return self._finalize(record, Finalization.PUBLISHED, "published")
         except GreenhousesError as error:
-            return self._finalize(self._current(record), _outcome_for(error), type(error).__name__)
+            return self._finalize(
+                self._current(record), _outcome_for(error), self._detail(error, request)
+            )
         except Exception as error:
-            # An executor or port is a boundary: an unexpected error is a failed
+            # An executor or port is a boundary: an unexpected error is a failed run, not a crash,
+            # and its message is redacted before it is recorded.
             # run, not a crash. The message is omitted so nothing it carries,
             # including a secret, can reach the recorded state.
             return self._finalize(
                 self._current(record),
                 Finalization.FAILED,
-                f"unexpected {type(error).__name__}",
+                self._detail(error, request),
             )
         finally:
             if lease is not None:
@@ -276,6 +286,27 @@ class RunService:
         return self._advance(record, RunState.PUBLISHED)
 
     # The record-keeping helpers.
+    def _detail(self, error: BaseException, request: ExecutionRequest | None) -> str:
+        """Return a detail that is safe to persist and still diagnoses the failure.
+
+        A boundary message can carry anything the boundary put in it, so every value this run
+        resolved is redacted from it. Without a request there is nothing to redact against, so
+        only the type is recorded.
+        """
+        if request is None:
+            return type(error).__name__
+        return f"{type(error).__name__}: {redact(str(error), request.secrets.values())}"
+
+    def _refuse_leaked_secrets(self, payload: object, request: ExecutionRequest) -> None:
+        """Fail closed when a result carries a secret value the run was granted.
+
+        Nothing is persisted and nothing is published. The scan is by exact value, which is the
+        boundary of the mechanism; see ADR 0003.
+        """
+        values = request.secrets.values()
+        if any(carries_a_secret(text, values) for text in _strings(payload)):
+            raise InvalidResult("the result carries a secret value")
+
     def _current(self, record: RunRecord) -> RunRecord:
         """Return the latest stored record for this run.
 
@@ -328,6 +359,19 @@ def _replaced(record: RunRecord, **changes: Any) -> RunRecord:
     """
     replaced: object = replace(record, **changes)
     return cast(RunRecord, replaced)
+
+
+def _strings(value: object) -> Iterator[str]:
+    """Yield every string in a JSON-compatible structure, keys included."""
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, Mapping):
+        for key, item in value.items():
+            yield str(key)
+            yield from _strings(item)
+    elif isinstance(value, list | tuple):
+        for item in value:
+            yield from _strings(item)
 
 
 def _parameters(definition: AutomationDefinition, trigger: Trigger) -> dict[str, str]:
