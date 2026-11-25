@@ -26,8 +26,10 @@ from greenhouses.core.domain.execution import ExecutionOutput, ExecutionRequest,
 from greenhouses.core.domain.identity import AutomationId
 from greenhouses.core.domain.lifecycle import Finalization, RunRecord, RunState
 from greenhouses.core.domain.secrets import Capability, SecretScope
+from greenhouses.core.ports.state import Lease
 from greenhouses.fakes.clock import ManualClock
 from greenhouses.fakes.executor import InMemoryExecutor
+from greenhouses.fakes.state import InMemoryLeaseStore
 from greenhouses.roles.synthetic import SyntheticRole
 
 
@@ -215,3 +217,31 @@ def test_the_history_contains_executing_when_the_executor_fails() -> None:
     assert record.finalization is Finalization.FAILED
     assert RunState.EXECUTING in record.history
     assert record.history[-1] is RunState.FINALIZED
+
+
+class FailingReleaseLeases(InMemoryLeaseStore):
+    """A lease store that refuses to release, as a broken or partitioned one would."""
+
+    def release(self, lease: Lease) -> None:
+        raise RuntimeError("the lease store refuses to release")
+
+
+def test_a_release_failure_does_not_replace_the_run_outcome() -> None:
+    """Releasing the lease is cleanup; it must not change what the run did."""
+    harness = build_harness(leases=FailingReleaseLeases())
+
+    record = deliver(harness)
+
+    assert record.finalization is Finalization.PUBLISHED
+    assert record.detail == "published"
+
+
+def test_a_release_failure_does_not_mask_the_original_error() -> None:
+    """A broken cleanup must not hide why the run failed in the first place."""
+    harness = build_harness(leases=FailingReleaseLeases(), executor=CrashingExecutor())
+
+    record = deliver(harness)
+
+    assert record.finalization is Finalization.FAILED
+    assert "RuntimeError" in record.detail
+    assert "refuses to release" not in record.detail

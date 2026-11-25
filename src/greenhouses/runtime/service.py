@@ -148,7 +148,7 @@ class RunService:
             )
         finally:
             if lease is not None:
-                self._leases.release(lease)
+                _release_quietly(self._leases, lease)
 
     # 2. Resolve the automation and the role.
     def _resolve(
@@ -352,6 +352,18 @@ def _replaced(record: RunRecord, **changes: Any) -> RunRecord:
     """
     replaced: object = replace(record, **changes)
     return cast(RunRecord, replaced)
+
+
+def _release_quietly(leases: LeaseStore, lease: Lease) -> None:
+    """Release a lease without letting a broken store replace the run's outcome.
+
+    Releasing is cleanup. A store that cannot release has already failed, and that failure must
+    not hide what the run did, nor why it stopped.
+    """
+    try:
+        leases.release(lease)
+    except Exception:  # noqa: BLE001 - a cleanup failure cannot change the run's outcome
+        return
 
 
 def _strings(value: object) -> Iterator[str]:
