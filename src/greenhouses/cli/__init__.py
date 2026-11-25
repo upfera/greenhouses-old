@@ -18,7 +18,7 @@ from typing import Never
 
 from greenhouses import __version__
 from greenhouses.core.domain.identity import AutomationId
-from greenhouses.core.domain.lifecycle import RunRecord
+from greenhouses.core.domain.lifecycle import Finalization, RunRecord
 from greenhouses.fakes.local import (
     DEFAULT_AUTOMATION,
     DEFAULT_ITEM_ID,
@@ -88,7 +88,7 @@ def _run(args: argparse.Namespace) -> int:
     )
     record = environment.dispatcher.deliver(environment.default_event())
     print(json.dumps(_summarize(environment, record), ensure_ascii=False, sort_keys=True))
-    return 0
+    return 0 if record.finalization is Finalization.PUBLISHED else 1
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -128,6 +128,10 @@ def main(argv: list[str] | None = None) -> int:
     parser = _build_parser()
     try:
         parsed = parser.parse_args(args)
+        if parsed.command == "run":
+            for name in ("automation", "item"):
+                if not getattr(parsed, name).strip():
+                    parser.error(f"--{name} must not be empty")
     except _ParserExit as exc:
         return exc.status
     handler = getattr(parsed, "handler", None)
