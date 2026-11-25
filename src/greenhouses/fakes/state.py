@@ -10,7 +10,12 @@ from greenhouses.core.ports.state import Lease
 
 
 class InMemoryRunStateStore:
-    """Keyed by idempotency key, with the last finalized sequence per item."""
+    """Keyed by idempotency key, with the last finalized sequence per item.
+
+    Every operation, reads included, holds one lock, so a reader never sees the record between
+    the two writes a mutation performs. The methods do not call one another, so a
+    lock is never nested and no deadlock is possible.
+    """
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
@@ -18,7 +23,8 @@ class InMemoryRunStateStore:
         self._last_sequence: dict[str, int] = {}
 
     def get(self, trigger_id: str) -> RunRecord | None:
-        return self._records.get(trigger_id)
+        with self._lock:
+            return self._records.get(trigger_id)
 
     def begin(self, record: RunRecord) -> tuple[RunRecord, bool]:
         with self._lock:
@@ -33,7 +39,8 @@ class InMemoryRunStateStore:
                 self._last_sequence[record.item_id] = max(previous, record.sequence)
 
     def last_sequence(self, item_id: str) -> int:
-        return self._last_sequence.get(item_id, 0)
+        with self._lock:
+            return self._last_sequence.get(item_id, 0)
 
 
 class InMemoryLeaseStore:
@@ -67,10 +74,11 @@ class InMemoryLeaseStore:
                 del self._leases[lease.item_id]
 
     def is_current(self, lease: Lease, now: datetime) -> bool:
-        held = self._leases.get(lease.item_id)
-        return (
-            held is not None
-            and held.fence == lease.fence
-            and held.run_id == lease.run_id
-            and held.expires_at > now
-        )
+        with self._lock:
+            held = self._leases.get(lease.item_id)
+            return (
+                held is not None
+                and held.fence == lease.fence
+                and held.run_id == lease.run_id
+                and held.expires_at > now
+            )
