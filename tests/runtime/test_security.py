@@ -232,3 +232,22 @@ def test_a_result_carrying_a_granted_secret_is_refused() -> None:
     assert record.finalization is Finalization.FAILED
     assert harness.provider.publications == []
     assert EXECUTION_SECRET_VALUE not in record.detail
+
+
+def test_a_control_plane_value_in_a_boundary_message_is_scrubbed() -> None:
+    """The store holds both scopes, which is why redaction goes through it.
+
+    The service only ever resolves execution secrets, so it cannot redact a control-plane value on
+    its own; an error raised at publication carries whatever the boundary put in it.
+    """
+    harness = build_harness()
+
+    def refuse(publication: object) -> str:
+        raise RuntimeError(f"rejected, token was {CONTROL_PLANE_SECRET_VALUE}")
+
+    harness.provider.publish = refuse  # type: ignore[method-assign]
+    record = deliver(harness)
+
+    assert record.finalization is Finalization.FAILED
+    assert CONTROL_PLANE_SECRET_VALUE not in record.detail
+    assert "[redacted]" in record.detail

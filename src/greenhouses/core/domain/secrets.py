@@ -164,15 +164,3 @@ _REDACTED = "[redacted]"
 def carries_a_secret(text: str, values: Iterable[SecretValue]) -> bool:
     """Return whether ``text`` contains any of these secret values, exactly."""
     return any(value.value and value.value in text for value in values)
-
-
-def redact(text: str, values: Iterable[SecretValue]) -> str:
-    """Return ``text`` with every secret value replaced by a marker.
-
-    Redaction is by exact value: a boundary that transforms a secret before writing it out is
-    outside what this can see, and process isolation of the executor covers the rest.
-    """
-    for value in values:
-        if value.value:
-            text = text.replace(value.value, _REDACTED)
-    return text

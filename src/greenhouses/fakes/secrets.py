@@ -19,6 +19,13 @@ class InMemorySecretStore:
     def __init__(self, secrets: Mapping[SecretRef, str] | None = None) -> None:
         self._secrets: dict[SecretRef, str] = dict(secrets or {})
 
+    def scrub(self, text: str) -> str:
+        """Only this store holds both scopes, so redaction cannot live anywhere else."""
+        for value in self._secrets.values():
+            if value:
+                text = text.replace(value, "[redacted]")
+        return text
+
     def resolve(self, reference: SecretRef) -> SecretValue:
         if reference not in self._secrets:
             raise SecretAccessDenied(f"no secret named {reference.name!r}")

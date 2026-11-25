@@ -49,7 +49,6 @@ from greenhouses.core.domain.secrets import (
     carries_a_secret,
     granted_secrets,
     issue_grants,
-    redact,
 )
 from greenhouses.core.domain.trigger import Trigger
 from greenhouses.core.ports.artifacts import ArtifactStore
@@ -138,18 +137,14 @@ class RunService:
             record = self._publish(record, trigger, artifact, lease)
             return self._finalize(record, Finalization.PUBLISHED, "published")
         except GreenhousesError as error:
-            return self._finalize(
-                self._current(record), _outcome_for(error), self._detail(error, request)
-            )
+            return self._finalize(self._current(record), _outcome_for(error), self._detail(error))
         except Exception as error:
             # An executor or port is a boundary: an unexpected error is a failed run, not a crash,
             # and its message is redacted before it is recorded.
-            # run, not a crash. The message is omitted so nothing it carries,
-            # including a secret, can reach the recorded state.
             return self._finalize(
                 self._current(record),
                 Finalization.FAILED,
-                self._detail(error, request),
+                self._detail(error),
             )
         finally:
             if lease is not None:
@@ -286,16 +281,14 @@ class RunService:
         return self._advance(record, RunState.PUBLISHED)
 
     # The record-keeping helpers.
-    def _detail(self, error: BaseException, request: ExecutionRequest | None) -> str:
+    def _detail(self, error: BaseException) -> str:
         """Return a detail that is safe to persist and still diagnoses the failure.
 
-        A boundary message can carry anything the boundary put in it, so every value this run
-        resolved is redacted from it. Without a request there is nothing to redact against, so
-        only the type is recorded.
+        A boundary message can carry anything the boundary put in it, including a control-plane
+        value that this service never resolved. Redaction therefore goes through the secret store,
+        which holds the values of both scopes, rather than through the values granted to this run.
         """
-        if request is None:
-            return type(error).__name__
-        return f"{type(error).__name__}: {redact(str(error), request.secrets.values())}"
+        return self._secrets.scrub(f"{type(error).__name__}: {error}")
 
     def _refuse_leaked_secrets(self, payload: object, request: ExecutionRequest) -> None:
         """Fail closed when a result carries a secret value the run was granted.

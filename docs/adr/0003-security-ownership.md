@@ -75,7 +75,8 @@ without ever handling a credential.
 
 Secret values are removed from stored state and from artifacts **by exact value**: a run scans the
 result for the values it resolved and refuses a result that carries one, and it replaces those
-values in any message it records. A secret that a boundary transformed before writing it out —
+values in any message it records. Redaction goes through the secret store, because the service
+resolves only execution secrets: a control-plane value can only be scrubbed by whoever holds it. A secret that a boundary transformed before writing it out —
 encoded, split, re-encoded — is outside what this can see. Process isolation of the executor is
 what covers the rest, and it is why a control-plane secret is unreachable rather than merely
 unwanted.

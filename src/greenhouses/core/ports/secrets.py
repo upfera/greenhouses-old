@@ -22,3 +22,12 @@ class SecretStore(Protocol):
     """
 
     def resolve(self, reference: SecretRef) -> SecretValue: ...
+
+    def scrub(self, text: str) -> str:
+        """Return ``text`` with every value this store holds replaced by a marker.
+
+        The service cannot redact on its own: it knows the values granted to a run, but not the
+        control-plane values, which are resolved at a boundary it does not own. The store holds
+        both, so redaction belongs here.
+        """
+        ...
