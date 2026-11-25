@@ -12,7 +12,13 @@ import pytest
 from artifacts_contract import ArtifactStoreContract
 from executor_contract import ExecutorContract
 from provider_contract import CONTRACT_ITEM, ProviderContract
-from secrets_contract import CONTRACT_SECRET, CONTRACT_SECRET_VALUE, SecretStoreContract
+from secrets_contract import (
+    CONTRACT_CONTROL_SECRET,
+    CONTRACT_CONTROL_SECRET_VALUE,
+    CONTRACT_SECRET,
+    CONTRACT_SECRET_VALUE,
+    SecretStoreContract,
+)
 from state_contract import LeaseStoreContract, RunStateStoreContract
 
 from greenhouses.core.ports.executor import Executor
@@ -51,7 +57,12 @@ class TestInMemoryLeaseStore(LeaseStoreContract):
 class TestInMemorySecretStore(SecretStoreContract):
     @pytest.fixture
     def store(self) -> InMemorySecretStore:
-        return InMemorySecretStore({CONTRACT_SECRET: CONTRACT_SECRET_VALUE})
+        return InMemorySecretStore(
+            {
+                CONTRACT_CONTROL_SECRET: CONTRACT_CONTROL_SECRET_VALUE,
+                CONTRACT_SECRET: CONTRACT_SECRET_VALUE,
+            }
+        )
 
 
 class TestInMemoryArtifactStore(ArtifactStoreContract):

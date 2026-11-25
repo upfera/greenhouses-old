@@ -80,3 +80,10 @@ resolves only execution secrets: a control-plane value can only be scrubbed by w
 encoded, split, re-encoded — is outside what this can see. Process isolation of the executor is
 what covers the rest, and it is why a control-plane secret is unreachable rather than merely
 unwanted.
+
+## Credentials an adapter holds itself are outside this
+
+Redaction covers what the `SecretStore` holds, which is every value the supervisor resolves. A
+credential an adapter keeps for itself — a provider adapter's own token, for instance — is not in
+that store and cannot be redacted by it. Such an adapter must not put its credential in an error
+message: the flow cannot clean up after a boundary that writes out a secret the flow never had.
