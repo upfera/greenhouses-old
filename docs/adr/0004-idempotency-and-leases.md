@@ -49,6 +49,28 @@ removes a lease whose fence and run match, so a superseded holder's late release
 current holder's lease. Time enters through the injected `Clock`, so expiry is deterministic and
 testable.
 
+### The window fencing cannot close
+
+Fencing is enforced at the provider, and a provider can only compare against tokens it has already
+accepted for that item. One that has accepted none — a fresh item, a recreated store, an adapter
+whose state did not survive — will accept a positive token that a newer holder has already
+superseded elsewhere. Closing that would require the provider to read the lease store's current
+token, which would make the trusted boundary depend on the lease store and give one publication two
+sources of truth.
+
+Four decisions narrow it without closing it:
+
+- a token of zero or below is refused even with nothing accepted, because no lease can issue one;
+- the token is compared **before** the revision, so a moved revision cannot hide a superseded
+  token: the lost lease is the sharper fact, and the caller acts on it;
+- comparing the token and recording the publication are one atomic step inside the provider, so two
+  publications cannot both read the same highest token and both be accepted;
+- `LeaseStore.is_current` is checked immediately before publishing, so the ordinary takeover is
+  caught a step earlier, in the run rather than at the provider.
+
+The provider's check is the backstop for the window where a run passes its own lease check and a
+newer holder publishes before the call lands.
+
 ### Deriving keys without new hashing
 
 The repository rule is that a revision is computed only by `compute_revision` and that no module

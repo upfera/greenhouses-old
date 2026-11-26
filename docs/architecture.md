@@ -126,7 +126,8 @@ proofs are in [ADR 0003](adr/0003-security-ownership.md).
 A trigger's `trigger_id` is its idempotency key; a duplicate delivery returns the recorded
 outcome without a second run, and a trigger that is not newer than the last finalized one is
 recorded as `superseded`. Leases are exclusive per work item, expire, and can be taken over; a
-fence prevents a superseded holder from publishing. Idempotency keys and artifact identities are
+fence makes the provider refuse a superseded holder's publication, once a newer holder has
+published with a higher token. Idempotency keys and artifact identities are
 derived through `compute_revision`. See [ADR 0004](adr/0004-idempotency-and-leases.md).
 
 ## The local operator flow

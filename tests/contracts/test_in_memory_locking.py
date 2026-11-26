@@ -33,7 +33,7 @@ def _assert_waits_for_the_lock(store: object, operation: Callable[[], object]) -
     are needed: the handshake establishes that the call is imminent, and the assertion establishes
     that the lock, not the scheduler, is what stops it.
     """
-    lock = store._lock  # noqa: SLF001 - holding the lock is the point of this test
+    lock = store._lock
     reached = threading.Event()
     finished = threading.Event()
 

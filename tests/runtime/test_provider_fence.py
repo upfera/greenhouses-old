@@ -107,7 +107,7 @@ def test_publications_are_serialized_so_two_cannot_both_be_accepted() -> None:
         provider.publish(_publication(item.item_id, item.revision, fence=1))
         finished.set()
 
-    provider._lock.acquire()  # noqa: SLF001 - holding the lock is the point of this test
+    provider._lock.acquire()
     try:
         worker = threading.Thread(target=attempt)
         worker.start()

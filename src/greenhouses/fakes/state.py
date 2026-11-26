@@ -47,8 +47,9 @@ class InMemoryLeaseStore:
     """A single-process lease store with a monotonic fence per work item.
 
     Acquisition is atomic within the process: a live, unexpired lease held by a
-    different run is not stolen, and a re-acquisition after expiry bumps the
-    fence so the previous holder can never publish.
+    different run is not stolen, and a re-acquisition after expiry bumps the fence.
+    A provider refuses a publication whose token is below the highest it has accepted,
+    so that holder cannot publish once a newer holder has.
     """
 
     def __init__(self) -> None:
