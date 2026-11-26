@@ -57,3 +57,11 @@ class ExecutionFailed(GreenhousesError):
 
 class StaleWorkItem(GreenhousesError):
     """A publication attempted against a work item whose revision moved."""
+
+
+class SupersededPublication(GreenhousesError):
+    """A publication whose fencing token a higher one has already replaced.
+
+    The provider can raise this only after it has accepted a higher token for the item. Before that
+    it has nothing to compare against, which is the window fencing cannot close.
+    """

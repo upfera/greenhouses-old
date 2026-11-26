@@ -28,6 +28,7 @@ from greenhouses.core.domain.errors import (
     LeaseUnavailable,
     SecretAccessDenied,
     StaleWorkItem,
+    SupersededPublication,
     UnknownAutomation,
     WorkItemNotFound,
 )
@@ -67,6 +68,7 @@ _MAX_POLLS = 1000
 _ERROR_OUTCOMES: tuple[tuple[type[GreenhousesError], Finalization], ...] = (
     (LeaseLost, Finalization.LEASE_LOST),
     (StaleWorkItem, Finalization.STALE),
+    (SupersededPublication, Finalization.LEASE_LOST),
     (LeaseUnavailable, Finalization.DENIED),
     (InvalidGrant, Finalization.DENIED),
     (SecretAccessDenied, Finalization.DENIED),
