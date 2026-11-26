@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Iterable
 
 from greenhouses.core.domain.errors import StaleWorkItem, SupersededPublication
@@ -19,12 +20,15 @@ class InMemoryProvider:
     It also tracks the highest fencing token it has accepted for each item and
     refuses a lower one, so a holder that lost its lease cannot publish after a
     newer holder has. The token check runs first: a moved revision must not hide
-    that the token was already superseded.
+    that the token was already superseded. Comparing the token and recording the
+    publication happen under one lock, so two publications cannot both read the
+    same highest token and both be accepted.
     """
 
     def __init__(self, items: Iterable[WorkItem] = ()) -> None:
         self._items: dict[str, WorkItem] = {item.item_id: item for item in items}
         self._fences: dict[str, int] = {}
+        self._lock = threading.Lock()
         self.publications: list[Publication] = []
 
     def read(self, item_id: str) -> WorkItem | None:
@@ -35,17 +39,24 @@ class InMemoryProvider:
         self._items[item.item_id] = item
 
     def publish(self, publication: Publication) -> PublicationReceipt:
-        accepted = self._fences.get(publication.item_id)
-        if accepted is not None and publication.fence < accepted:
+        if publication.fence <= 0:
             raise SupersededPublication(
-                f"a publication with fence {accepted} was already accepted for "
-                f"{publication.item_id!r}"
+                f"a publication needs a positive fencing token, got {publication.fence}"
             )
-        item = self._items.get(publication.item_id)
-        if item is None or item.revision != publication.expected_revision:
-            raise StaleWorkItem(f"the work item {publication.item_id!r} moved before publication")
-        self._fences[publication.item_id] = publication.fence
-        self.publications.append(publication)
+        with self._lock:
+            accepted = self._fences.get(publication.item_id)
+            if accepted is not None and publication.fence < accepted:
+                raise SupersededPublication(
+                    f"a publication with fence {accepted} was already accepted for "
+                    f"{publication.item_id!r}"
+                )
+            item = self._items.get(publication.item_id)
+            if item is None or item.revision != publication.expected_revision:
+                raise StaleWorkItem(
+                    f"the work item {publication.item_id!r} moved before publication"
+                )
+            self._fences[publication.item_id] = publication.fence
+            self.publications.append(publication)
         return PublicationReceipt(
             item_id=publication.item_id,
             revision=item.revision,
