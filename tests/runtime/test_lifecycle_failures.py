@@ -30,7 +30,7 @@ from greenhouses.core.domain.errors import ExecutionFailed
 from greenhouses.core.domain.execution import ExecutionOutput, ExecutionRequest, ExecutionState
 from greenhouses.core.domain.identity import AutomationId
 from greenhouses.core.domain.lifecycle import Finalization, RunRecord, RunState
-from greenhouses.core.domain.secrets import Capability
+from greenhouses.core.domain.secrets import Capability, SecretScope
 from greenhouses.core.ports.state import Lease
 from greenhouses.fakes.clock import ManualClock
 from greenhouses.fakes.executor import InMemoryExecutor
