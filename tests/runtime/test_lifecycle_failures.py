@@ -7,7 +7,11 @@ from datetime import timedelta
 import pytest
 from support import (
     CAPABILITY,
+    CONTROL_PLANE_SECRET,
+    CONTROL_PLANE_SECRET_VALUE,
     EPOCH,
+    EXECUTION_SECRET,
+    EXECUTION_SECRET_VALUE,
     ClockAdvancingExecutor,
     CrashingExecutor,
     FailingExecutor,
@@ -26,10 +30,11 @@ from greenhouses.core.domain.errors import ExecutionFailed
 from greenhouses.core.domain.execution import ExecutionOutput, ExecutionRequest, ExecutionState
 from greenhouses.core.domain.identity import AutomationId
 from greenhouses.core.domain.lifecycle import Finalization, RunRecord, RunState
-from greenhouses.core.domain.secrets import Capability, SecretScope
+from greenhouses.core.domain.secrets import Capability
 from greenhouses.core.ports.state import Lease
 from greenhouses.fakes.clock import ManualClock
 from greenhouses.fakes.executor import InMemoryExecutor
+from greenhouses.fakes.secrets import InMemorySecretStore
 from greenhouses.fakes.state import InMemoryLeaseStore, InMemoryRunStateStore
 from greenhouses.roles.synthetic import SyntheticRole
 
@@ -349,3 +354,37 @@ def test_a_published_write_failure_reports_failed_and_publishes_once() -> None:
 
     assert again.finalization is Finalization.FAILED
     assert len(harness.provider.publications) == 1
+
+
+class BrokenScrubSecretStore(InMemorySecretStore):
+    """Resolves the same secrets as the default store, but cannot redact."""
+
+    def scrub(self, text: str) -> str:
+        raise RuntimeError("scrub is broken")
+
+
+def test_a_scrub_failure_does_not_escape_or_lose_the_record() -> None:
+    """See ADR 0001: a detail is diagnostics, and diagnostics must not cost the record.
+
+    `_detail` runs inside the handler for a failure, so a redaction that raises there replaces the
+    error being reported and takes the finalization with it: the caller gets an exception, and the
+    store keeps a record that never finished. The secret store resolves what the grant needs, so the
+    run reaches the executor and the only thing broken is redaction.
+    """
+    harness = build_harness(
+        executor=FailingExecutor(),
+        secrets=BrokenScrubSecretStore(
+            {
+                EXECUTION_SECRET: EXECUTION_SECRET_VALUE,
+                CONTROL_PLANE_SECRET: CONTROL_PLANE_SECRET_VALUE,
+            }
+        ),
+    )
+
+    delivered = deliver(harness)
+
+    assert delivered.finalization is Finalization.FAILED
+    assert delivered.detail == "ExecutionFailed"
+    stored = harness.runs.get(delivered.trigger_id)
+    assert stored is not None
+    assert stored.finalization is Finalization.FAILED

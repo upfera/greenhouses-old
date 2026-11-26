@@ -290,7 +290,10 @@ class RunService:
         value that this service never resolved. Redaction therefore goes through the secret store,
         which holds the values of both scopes, rather than through the values granted to this run.
         """
-        return self._secrets.scrub(f"{type(error).__name__}: {error}")
+        try:
+            return self._secrets.scrub(f"{type(error).__name__}: {error}")
+        except Exception:  # a detail is diagnostics; it must never take the record with it
+            return type(error).__name__
 
     def _note_cleanup_failure(self, record: RunRecord, failure: BaseException) -> None:
         """Add a cleanup failure to the stored record without touching its outcome.
