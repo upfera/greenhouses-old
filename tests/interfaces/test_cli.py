@@ -8,6 +8,7 @@ import os
 from typing import Any
 
 from greenhouses.cli import main
+from greenhouses.fakes.provider import InMemoryProvider
 
 # The keys the standard library's translation lookup consults.
 LOCALE_KEYS = ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG")
@@ -95,3 +96,33 @@ def test_help_reads_only_locale_variables_and_no_files(monkeypatch: Any, capsys:
     assert accessed, "the locale lookup must run on --help"
     assert accessed <= set(LOCALE_KEYS)
     assert "LANGUAGE" in accessed
+
+
+def test_run_exits_with_one_when_the_run_did_not_publish(monkeypatch: Any, capsys: Any) -> None:
+    """A run that cannot publish must not report success to its caller."""
+
+    def refuse(publication: Any) -> str:
+        raise RuntimeError("publication refused")
+
+    monkeypatch.setattr(InMemoryProvider, "publish", refuse)
+
+    assert main(["run"]) == 1
+    captured = capsys.readouterr()
+    assert captured.err == ""
+    assert '"published": false' in captured.out
+
+
+def test_an_empty_automation_is_a_usage_error(capsys: Any) -> None:
+    assert main(["run", "--automation", ""]) == 2
+    captured = capsys.readouterr()
+    assert captured.err != ""
+    assert captured.out == ""
+    assert "Traceback" not in captured.err
+
+
+def test_an_empty_item_is_a_usage_error(capsys: Any) -> None:
+    assert main(["run", "--item", ""]) == 2
+    captured = capsys.readouterr()
+    assert captured.err != ""
+    assert captured.out == ""
+    assert "Traceback" not in captured.err
