@@ -317,3 +317,35 @@ def test_a_store_that_refuses_the_note_leaves_the_outcome_alone() -> None:
 
     assert delivered.finalization is Finalization.PUBLISHED
     assert delivered.detail == "published"
+
+
+class FailsOnPublishedWrite(InMemoryRunStateStore):
+    """The publication succeeds, but the PUBLISHED state cannot be stored."""
+
+    def put(self, record: RunRecord) -> None:
+        if record.state is RunState.PUBLISHED:
+            raise RuntimeError("the store failed on the PUBLISHED write")
+        return super().put(record)
+
+
+def test_a_published_write_failure_reports_failed_and_publishes_once() -> None:
+    """See ADR 0001: the outcome is `failed`, and idempotency still holds.
+
+    A run must not claim a state it failed to store. The artifact is already with the provider, so
+    the record says `failed` beside something that exists; the detail names the store failure, which
+    is what distinguishes it. A re-delivery returns the recorded outcome without publishing again,
+    so the guarantee stays at most one publication.
+    """
+    harness = build_harness()
+    harness.service._runs = FailsOnPublishedWrite()
+
+    delivered = deliver(harness)
+
+    assert delivered.finalization is Finalization.FAILED
+    assert "PUBLISHED write" in delivered.detail
+    assert len(harness.provider.publications) == 1
+
+    again = deliver(harness)
+
+    assert again.finalization is Finalization.FAILED
+    assert len(harness.provider.publications) == 1

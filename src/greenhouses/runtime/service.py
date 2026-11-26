@@ -382,7 +382,7 @@ def _release_quietly(leases: LeaseStore, lease: Lease) -> BaseException | None:
     """
     try:
         leases.release(lease)
-    except Exception as error:  # noqa: BLE001 - a cleanup failure cannot change the run's outcome
+    except Exception as error:  # a cleanup failure cannot change the run's outcome
         return error
     return None
 

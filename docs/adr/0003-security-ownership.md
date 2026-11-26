@@ -87,3 +87,20 @@ Redaction covers what the `SecretStore` holds, which is every value the supervis
 credential an adapter keeps for itself — a provider adapter's own token, for instance — is not in
 that store and cannot be redacted by it. Such an adapter must not put its credential in an error
 message: the flow cannot clean up after a boundary that writes out a secret the flow never had.
+
+## `scrub` assumes the store can enumerate its own values
+
+`SecretStore.scrub` works by value: it walks the values the store can resolve and removes them from
+the text. That assumption is the boundary of the mechanism. A store that cannot enumerate everything
+it holds, or that resolves lazily and only ever sees part of what it has, cannot redact what it
+cannot list, and nothing in the flow can detect the gap.
+
+The consequence for adapters is explicit. An adapter that holds a credential of its own is outside
+this mechanism entirely: the store never resolved that value, so redaction cannot know it exists. The
+service therefore cannot make an adapter safe, and the obligation is the adapter's: a message it
+raises must not carry a credential it holds. This matters most exactly where it is least convenient,
+because a boundary that fails is often a boundary that was holding a credential when it failed.
+
+Enforcement at the boundary — chaining redaction through every collaborator that can declare its own
+values — is not implemented. Until it is, this is a convention stated in this ADR rather than a
+property the code guarantees.
