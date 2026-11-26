@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 
+import pytest
 from support import (
     CAPABILITY,
     EPOCH,
@@ -29,7 +30,7 @@ from greenhouses.core.domain.secrets import Capability, SecretScope
 from greenhouses.core.ports.state import Lease
 from greenhouses.fakes.clock import ManualClock
 from greenhouses.fakes.executor import InMemoryExecutor
-from greenhouses.fakes.state import InMemoryLeaseStore
+from greenhouses.fakes.state import InMemoryLeaseStore, InMemoryRunStateStore
 from greenhouses.roles.synthetic import SyntheticRole
 
 
@@ -245,3 +246,74 @@ def test_a_release_failure_does_not_mask_the_original_error() -> None:
     assert record.finalization is Finalization.FAILED
     assert "RuntimeError" in record.detail
     assert "refuses to release" not in record.detail
+
+
+def test_a_release_failure_is_recorded_without_changing_the_outcome() -> None:
+    """A lease left behind must be visible somewhere durable, not silently dropped."""
+    harness = build_harness(leases=FailingReleaseLeases())
+
+    delivered = deliver(harness)
+
+    assert delivered.finalization is Finalization.PUBLISHED
+    assert delivered.detail == "published"
+    stored = harness.runs.get(delivered.trigger_id)
+    assert stored is not None
+    assert stored.finalization is Finalization.PUBLISHED
+    assert "refuses to release" in stored.detail
+
+
+def test_a_release_failure_joins_the_original_error_instead_of_replacing_it() -> None:
+    harness = build_harness(leases=FailingReleaseLeases(), executor=CrashingExecutor())
+
+    delivered = deliver(harness)
+
+    assert delivered.finalization is Finalization.FAILED
+    assert "a port misbehaved" in delivered.detail
+    assert "refuses to release" not in delivered.detail
+    stored = harness.runs.get(delivered.trigger_id)
+    assert stored is not None
+    assert "a port misbehaved" in stored.detail
+    assert "refuses to release" in stored.detail
+
+
+class FailsAtFinalization(InMemoryRunStateStore):
+    """Writes succeed until the record is finalized, which is when the store dies."""
+
+    def put(self, record: RunRecord) -> None:
+        if record.state is RunState.FINALIZED:
+            raise RuntimeError("the store failed at finalization")
+        return super().put(record)
+
+
+class FailsOnlyOnTheCleanupNote(InMemoryRunStateStore):
+    """Fails only when the cleanup note is written, after the outcome is durable."""
+
+    def put(self, record: RunRecord) -> None:
+        if record.detail and "cleanup:" in record.detail:
+            raise RuntimeError("the store refuses the note")
+        return super().put(record)
+
+
+def test_cleanup_on_a_run_that_never_finalized_adds_no_note() -> None:
+    """Nothing durable holds the outcome, so there is nothing to annotate.
+
+    This is the mid-flight gap: the store that was supposed to write the finalization failed, and
+    cleanup cannot repair a record the store never accepted.
+    """
+    harness = build_harness(leases=FailingReleaseLeases())
+    # The harness does not expose the run-state store, and this test needs one that fails.
+    harness.service._runs = FailsAtFinalization()
+
+    with pytest.raises(RuntimeError, match="failed at finalization"):
+        deliver(harness)
+
+
+def test_a_store_that_refuses_the_note_leaves_the_outcome_alone() -> None:
+    """A note is best effort: failing to write it must not undo the recorded outcome."""
+    harness = build_harness(leases=FailingReleaseLeases())
+    harness.service._runs = FailsOnlyOnTheCleanupNote()
+
+    delivered = deliver(harness)
+
+    assert delivered.finalization is Finalization.PUBLISHED
+    assert delivered.detail == "published"

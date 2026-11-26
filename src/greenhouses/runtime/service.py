@@ -148,7 +148,9 @@ class RunService:
             )
         finally:
             if lease is not None:
-                _release_quietly(self._leases, lease)
+                cleanup_failure = _release_quietly(self._leases, lease)
+                if cleanup_failure is not None:
+                    self._note_cleanup_failure(record, cleanup_failure)
 
     # 2. Resolve the automation and the role.
     def _resolve(
@@ -290,6 +292,23 @@ class RunService:
         """
         return self._secrets.scrub(f"{type(error).__name__}: {error}")
 
+    def _note_cleanup_failure(self, record: RunRecord, failure: BaseException) -> None:
+        """Add a cleanup failure to the stored record without touching its outcome.
+
+        The outcome was decided before the lease was released, so it stands. What changes is that a
+        reader can tell a clean run from one that left a lease behind. The note is scrubbed like any
+        other detail, because a store that fails on release may well say why with a secret in hand.
+        """
+        stored = self._current(record)
+        if stored.finalization is None:
+            return
+        note = self._detail(failure)
+        detail = f"{stored.detail}; cleanup: {note}" if stored.detail else f"cleanup: {note}"
+        try:
+            self._runs.put(replace(stored, detail=detail))
+        except Exception:  # a store that has already failed twice cannot be told anything else
+            return
+
     def _refuse_leaked_secrets(self, payload: object, request: ExecutionRequest) -> None:
         """Fail closed when a result carries a secret value the run was granted.
 
@@ -354,16 +373,18 @@ def _replaced(record: RunRecord, **changes: Any) -> RunRecord:
     return cast(RunRecord, replaced)
 
 
-def _release_quietly(leases: LeaseStore, lease: Lease) -> None:
-    """Release a lease without letting a broken store replace the run's outcome.
+def _release_quietly(leases: LeaseStore, lease: Lease) -> BaseException | None:
+    """Release a lease, returning the failure instead of raising it.
 
-    Releasing is cleanup. A store that cannot release has already failed, and that failure must
-    not hide what the run did, nor why it stopped.
+    Releasing is cleanup. A store that cannot release has already failed, and that failure must not
+    replace what the run did nor the error that stopped it. It must still be visible, so it is
+    returned to be recorded rather than swallowed here.
     """
     try:
         leases.release(lease)
-    except Exception:  # noqa: BLE001 - a cleanup failure cannot change the run's outcome
-        return
+    except Exception as error:  # noqa: BLE001 - a cleanup failure cannot change the run's outcome
+        return error
+    return None
 
 
 def _strings(value: object) -> Iterator[str]:
