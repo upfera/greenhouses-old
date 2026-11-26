@@ -119,14 +119,14 @@ class RunService:
         if not created:
             # A duplicate delivery, including one that raced us: return its record.
             return record
-        if trigger.sequence <= self._runs.last_sequence(trigger.item_id):
-            return self._finalize(
-                record,
-                Finalization.SUPERSEDED,
-                "an older trigger arrived after a newer one completed",
-            )
         lease: Lease | None = None
         try:
+            if trigger.sequence <= self._runs.last_sequence(trigger.item_id):
+                return self._finalize(
+                    record,
+                    Finalization.SUPERSEDED,
+                    "an older trigger arrived after a newer one completed",
+                )
             record, definition = self._resolve(record, trigger)
             record, configuration = self._configure(record, definition)
             record, snapshot = self._prepare(record, trigger)

@@ -388,3 +388,40 @@ def test_a_scrub_failure_does_not_escape_or_lose_the_record() -> None:
     stored = harness.runs.get(delivered.trigger_id)
     assert stored is not None
     assert stored.finalization is Finalization.FAILED
+
+
+class FailsOnceOnLastSequence(InMemoryRunStateStore):
+    """Fails the ordering check once, then recovers: a store that comes back."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.remaining = 1
+
+    def last_sequence(self, item_id: str) -> int:
+        if self.remaining:
+            self.remaining -= 1
+            raise RuntimeError("the store is unavailable")
+        return super().last_sequence(item_id)
+
+
+def test_a_failing_ordering_check_finalizes_instead_of_stranding_the_trigger() -> None:
+    """See ADR 0001: the ordering check runs inside the flow's failure handling.
+
+    A store that fails the check must not leave a record that never finalizes. The trigger would
+    stay at `received`, and every later delivery would return that unfinished record without a
+    single publication ever being attempted - stuck with a store that has recovered and would work.
+    """
+    harness = build_harness()
+    harness.service._runs = FailsOnceOnLastSequence()
+
+    first = deliver(harness)
+
+    assert first.finalization is Finalization.FAILED
+    assert first.state is RunState.FINALIZED
+
+    again = deliver(harness)
+
+    assert again.trigger_id == first.trigger_id
+    assert again.finalization is Finalization.FAILED
+    assert again.state is RunState.FINALIZED
+    assert harness.provider.publications == []

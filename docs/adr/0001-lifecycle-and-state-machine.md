@@ -12,9 +12,11 @@ capabilities, invoke an executor, validate and persist a versioned result artifa
 work item and validate the result against it, publish through the trusted boundary, then
 persist the final state and release the lease.
 
-Every path must end at step 11, including every failure, and the set of outcomes must be named
-rather than inferred. The state machine is the contract that makes that observable: it is data,
-not a narrative, so a test can prove that every disallowed transition is rejected.
+Every path ends at step 11, including every failure, with two exceptions: a failure in the first step
+leaves no record at all, because there is nothing to finalize, and a failure while reading or writing
+the finalization itself leaves the record at the last state the store accepted. The set of outcomes
+must be named rather than inferred. The state machine is the contract that makes that observable: it
+is data, not a narrative, so a test can prove that every disallowed transition is rejected.
 
 ## Decision
 
@@ -49,9 +51,17 @@ The runtime maps a failure to an outcome by error type in one place
 `failed`, but its message is dropped (`RunService` catches it at the trust boundary and
 records only the error's type), because a boundary's exception text is not trustworthy state.
 
-Failure handling is therefore uniform: `try` covers steps 2 to 10, `except` finalizes, and
-`finally` releases the lease if one was acquired. A run never leaves a lease held, whether it
-published, declined or crashed.
+Failure handling is therefore uniform: `try` covers the ordering check and steps 2 to 10, `except`
+finalizes, and `finally` releases the lease if one was acquired. A run never leaves a lease held,
+whether it published, declined or crashed.
+
+The ordering check sits inside that range on purpose. A store that failed it would otherwise leave a
+record that never finalizes: the trigger stays where it is, and every later delivery returns that
+unfinished record without a publication ever being attempted. Inside the range, the failure finalizes
+`failed`, and a delivery after the store recovers returns that outcome.
+
+`begin` is the one step that stays outside, and it can afford to: when it fails, no record exists.
+`run` raises, and a later delivery starts cleanly instead of resuming a half-made record.
 
 `RunRecord` is the observable state of a run: the idempotency key, the trigger, the work item,
 the sequence, the current state, the finalization once terminal, a detail string, and the full
