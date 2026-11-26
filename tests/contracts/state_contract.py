@@ -85,9 +85,6 @@ class RunStateStoreContract:
         assert stored == record
         assert store.get(record.trigger_id) == record
 
-    # The concurrent case belongs with the thread-safety guarantee the in-memory stores
-    # must provide; it is added together with that guarantee, not before it.
-
 
 class LeaseStoreContract:
     """Behaviours every lease adapter must have."""

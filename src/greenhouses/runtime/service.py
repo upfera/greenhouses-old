@@ -121,16 +121,16 @@ class RunService:
             return record
         lease: Lease | None = None
         try:
-            if trigger.sequence <= self._runs.last_sequence(trigger.item_id):
-                return self._finalize(
-                    record,
-                    Finalization.SUPERSEDED,
-                    "an older trigger arrived after a newer one completed",
-                )
+            superseded = self._superseded(record, trigger)
+            if superseded is not None:
+                return superseded
             record, definition = self._resolve(record, trigger)
             record, configuration = self._configure(record, definition)
             record, snapshot = self._prepare(record, trigger)
             record, lease = self._acquire(record, trigger, configuration)
+            superseded = self._superseded(record, trigger)
+            if superseded is not None:
+                return superseded
             record, request = self._grant(record, trigger, definition, configuration, snapshot)
             record, output = self._execute(record, request)
             self._refuse_leaked_secrets(output.payload, request)
@@ -153,6 +153,21 @@ class RunService:
                 cleanup_failure = _release_quietly(self._leases, lease)
                 if cleanup_failure is not None:
                     self._note_cleanup_failure(record, cleanup_failure)
+
+    def _superseded(self, record: RunRecord, trigger: Trigger) -> RunRecord | None:
+        """Finalize as superseded when a newer trigger already completed, else ``None``.
+
+        Asked twice: before the lease, to decide whether to start at all, and again straight after
+        it. The second read catches a newer trigger that finished while this one was acquiring,
+        which the first read could not see - without it this run publishes on top of a newer result.
+        """
+        if trigger.sequence <= self._runs.last_sequence(trigger.item_id):
+            return self._finalize(
+                record,
+                Finalization.SUPERSEDED,
+                "an older trigger arrived after a newer one completed",
+            )
+        return None
 
     # 2. Resolve the automation and the role.
     def _resolve(
@@ -303,15 +318,17 @@ class RunService:
         The outcome was decided before the lease was released, so it stands. What changes is that a
         reader can tell a clean run from one that left a lease behind. The note is scrubbed like any
         other detail, because a store that fails on release may well say why with a secret in hand.
+        Reading the stored record is part of that best effort: a store that cannot be read loses the
+        note, not the outcome.
         """
-        stored = self._current(record)
-        if stored.finalization is None:
-            return
-        note = self._detail(failure)
-        detail = f"{stored.detail}; cleanup: {note}" if stored.detail else f"cleanup: {note}"
         try:
+            stored = self._current(record)
+            if stored.finalization is None:
+                return
+            note = self._detail(failure)
+            detail = f"{stored.detail}; cleanup: {note}" if stored.detail else f"cleanup: {note}"
             self._runs.put(replace(stored, detail=detail))
-        except Exception:  # a store that has already failed twice cannot be told anything else
+        except Exception:  # the note is best effort; it must never change the run's outcome
             return
 
     def _refuse_leaked_secrets(self, payload: object, request: ExecutionRequest) -> None:

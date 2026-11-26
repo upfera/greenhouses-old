@@ -425,3 +425,66 @@ def test_a_failing_ordering_check_finalizes_instead_of_stranding_the_trigger() -
     assert again.finalization is Finalization.FAILED
     assert again.state is RunState.FINALIZED
     assert harness.provider.publications == []
+
+
+class RunsANewerTriggerWhileAcquiring(InMemoryLeaseStore):
+    """Lets a newer trigger finish from inside the first `acquire`, then delegates.
+
+    This is the race the ordering check has to survive: nothing newer existed when the older trigger
+    started, and a newer one completes before that run has taken its lease.
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.harness: Harness | None = None
+        self.fired = False
+
+    def acquire(self, item_id, run_id, ttl, now):
+        if not self.fired and self.harness is not None:
+            self.fired = True
+            deliver(self.harness, sequence=2)
+        return super().acquire(item_id, run_id, ttl, now)
+
+
+def test_a_newer_trigger_finishing_during_acquire_supersedes_the_older_one() -> None:
+    """See ADR 0001: the ordering check is re-read after the lease is taken.
+
+    The first check runs before the lease, so a newer trigger that completes in between is invisible
+    to it. Without a second check, the older run publishes on top of the newer result and the item
+    carries two publications.
+    """
+    harness = build_harness()
+    leases = RunsANewerTriggerWhileAcquiring()
+    harness.service._leases = leases
+    leases.harness = harness
+
+    delivered = deliver(harness, sequence=1)
+
+    assert delivered.finalization is Finalization.SUPERSEDED
+    assert len(harness.provider.publications) == 1
+    probe = leases.acquire(harness.item_id, "probe", timedelta(seconds=1), harness.clock.now())
+    assert probe is not None, "the superseded run must not leave its lease held"
+
+
+class FailsOnGet(InMemoryRunStateStore):
+    """Refuses to read, like a store that has gone away."""
+
+    def get(self, trigger_id: str) -> RunRecord | None:
+        raise RuntimeError("the store is unavailable")
+
+
+def test_a_cleanup_note_never_takes_a_published_run_with_it() -> None:
+    """See ADR 0001: annotating a cleanup failure is best effort from end to end.
+
+    The outcome was decided before the lease was released, so a store that cannot even be read
+    while the note is written must not turn a published run into an exception. Recording the note
+    needs the stored record; failing to get it loses the note, not the outcome.
+    """
+    harness = build_harness()
+    harness.service._leases = FailingReleaseLeases()
+    harness.service._runs = FailsOnGet()
+
+    delivered = deliver(harness)
+
+    assert delivered.finalization is Finalization.PUBLISHED
+    assert len(harness.provider.publications) == 1
