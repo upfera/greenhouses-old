@@ -258,7 +258,7 @@ def validate_instance(
     else:
         violations = _validate_array(schema, instance, pointer)
     enum = schema.get("enum")
-    if _is_sequence(enum) and freeze(instance) not in enum:
+    if _is_sequence(enum) and not any(freeze(candidate) == freeze(instance) for candidate in enum):
         return (
             Violation(pointer, ERR_ENUM, "the value is not one of the allowed values"),
             *violations,
@@ -277,7 +277,11 @@ def _validate_object(
         for key in required:
             if key not in instance:
                 violations.append(
-                    Violation(f"{pointer}/{key}", ERR_REQUIRED, "a required key is missing")
+                    Violation(
+                        f"{pointer}/{_escape_token(key)}",
+                        ERR_REQUIRED,
+                        "a required key is missing",
+                    )
                 )
     properties = schema.get("properties", {})
     if isinstance(properties, Mapping):

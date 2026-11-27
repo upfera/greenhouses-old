@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping
-from copy import deepcopy
 from dataclasses import dataclass
 from typing import Any
 
@@ -103,7 +102,8 @@ MANIFEST_ENVELOPE_SCHEMA: dict[str, Any] = {
     },
 }
 
-_ENVELOPE_VIOLATIONS = validate_schema(MANIFEST_ENVELOPE_SCHEMA)
+_ENVELOPE_SCHEMA: Mapping[str, Any] = freeze(MANIFEST_ENVELOPE_SCHEMA)
+_ENVELOPE_VIOLATIONS = validate_schema(_ENVELOPE_SCHEMA)
 if _ENVELOPE_VIOLATIONS:
     # The envelope schema is a constant, so this can only fire if the constant is
     # edited into an unsupported shape. Failing at import keeps that from shipping.
@@ -132,6 +132,7 @@ class RoleDescriptor:
         if violations:
             raise ManifestError(violations)
         object.__setattr__(self, "configuration_schemas", freeze(self.configuration_schemas))
+        object.__setattr__(self, "capability_names", frozenset(self.capability_names))
 
 
 @dataclass(frozen=True, slots=True)
@@ -276,8 +277,10 @@ def _envelope_structure_schema() -> Mapping[str, Any]:
     The configuration is validated separately, against the resolved role's schema,
     so the envelope's own keys can be checked even when no role schema resolves.
     """
-    schema = deepcopy(MANIFEST_ENVELOPE_SCHEMA)
-    del schema["properties"]["configuration"]
+    schema = dict(_ENVELOPE_SCHEMA)
+    properties = dict(schema["properties"])
+    del properties["configuration"]
+    schema["properties"] = properties
     schema["required"] = [key for key in schema["required"] if key != "configuration"]
     return schema
 

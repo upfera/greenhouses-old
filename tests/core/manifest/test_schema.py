@@ -23,6 +23,7 @@ from greenhouses.core.manifest import (
     ERR_UNKNOWN_KEY,
     ManifestError,
     RoleDescriptor,
+    parse_manifest,
     validate_instance,
     validate_schema,
 )
@@ -255,3 +256,51 @@ def test_keywords_outside_their_type_are_refused() -> None:
         {"type": "string", "maxItems": 1},
     ):
         assert validate_schema(schema) != ()
+
+
+def test_a_descriptor_normalises_its_capability_names() -> None:
+    caps = {"read"}
+    descriptor = RoleDescriptor(
+        name="example",
+        configuration_schemas={"1": {"type": "string"}},
+        capability_names=caps,  # type: ignore[arg-type]
+    )
+
+    caps.add("admin")
+
+    assert descriptor.capability_names == frozenset({"read"})
+    with pytest.raises(AttributeError):
+        descriptor.capability_names.add("admin")  # type: ignore[attr-defined]
+
+
+def test_an_array_enum_accepts_the_matching_instance() -> None:
+    schema = {"type": "array", "items": {"type": "integer"}, "enum": [[1, 2]]}
+
+    assert validate_instance(schema, [1, 2]) == ()
+    assert [v.code for v in validate_instance(schema, [1, 3])] == [ERR_ENUM]
+
+
+def test_a_missing_required_pointer_escapes_the_token() -> None:
+    schema = {
+        "type": "object",
+        "additionalProperties": False,
+        "properties": {"x/y": {"type": "string"}},
+        "required": ["x/y"],
+    }
+
+    assert [v.pointer for v in validate_instance(schema, {})] == ["/x~1y"]
+
+
+def test_the_envelope_export_cannot_relax_the_parser(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from greenhouses.core.manifest.model import MANIFEST_ENVELOPE_SCHEMA
+
+    monkeypatch.setitem(
+        MANIFEST_ENVELOPE_SCHEMA["properties"],
+        "surprise",
+        {"type": "string"},
+    )
+
+    with pytest.raises(ManifestError):
+        parse_manifest('{"surprise": "x"}', {})
