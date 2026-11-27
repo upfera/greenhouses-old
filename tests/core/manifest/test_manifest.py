@@ -379,3 +379,11 @@ def test_parsing_never_raises_anything_but_manifest_error() -> None:
             continue
         except Exception as error:  # noqa: BLE001
             pytest.fail(f"{type(error).__name__} escaped parse_manifest")
+
+
+def test_a_long_numeric_key_does_not_leak_a_conversion_error() -> None:
+    text = '{"lease_ttl_seconds": 60, "' + "9" * 5000 + '": 1}'
+
+    violations = _violations(text)
+
+    assert ERR_UNKNOWN_KEY in {code for _, code, _ in violations}

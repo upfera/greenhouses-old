@@ -56,10 +56,21 @@ def pointer_sort_key(pointer: str) -> tuple[tuple[int, object], ...]:
     key: list[tuple[int, object]] = []
     for segment in segments:
         if segment.isdigit():
-            key.append((0, int(segment)))
+            key.append((0, _numeric_order(segment)))
         else:
             key.append((1, segment))
     return tuple(key)
+
+
+def _numeric_order(segment: str) -> tuple[int, str]:
+    """Order a numeric segment by magnitude without converting it to ``int``.
+
+    ``int`` refuses strings beyond the interpreter's conversion limit, and a
+    pointer segment is unbounded input, so the significant digits are compared
+    by length first and then by text.
+    """
+    digits = segment.lstrip("0") or "0"
+    return (len(digits), digits)
 
 
 def sort_violations(violations: Iterable[Violation]) -> tuple[Violation, ...]:
