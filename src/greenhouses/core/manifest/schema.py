@@ -216,6 +216,23 @@ class FrozenMapping(Mapping[str, Any]):
         return FrozenMapping({key: deepcopy(item, memo) for key, item in self._items.items()})
 
 
+def _json_equal(left: object, right: object) -> bool:
+    """Compare two JSON values, keeping booleans distinct from integers.
+
+    Python equality conflates ``True`` with ``1``, which JSON does not, so the
+    comparison is type-aware and recurses into arrays and objects.
+    """
+    if isinstance(left, bool) or isinstance(right, bool):
+        return isinstance(left, bool) and isinstance(right, bool) and left is right
+    if isinstance(left, Mapping) and isinstance(right, Mapping):
+        return set(left) == set(right) and all(_json_equal(left[key], right[key]) for key in left)
+    if isinstance(left, list | tuple) and isinstance(right, list | tuple):
+        return len(left) == len(right) and all(
+            _json_equal(one, other) for one, other in zip(left, right, strict=True)
+        )
+    return left == right
+
+
 def freeze(value: Any) -> Any:
     """Return an immutable snapshot of validated data, nested structures included."""
     if isinstance(value, Mapping):
@@ -258,7 +275,7 @@ def validate_instance(
     else:
         violations = _validate_array(schema, instance, pointer)
     enum = schema.get("enum")
-    if _is_sequence(enum) and not any(freeze(candidate) == freeze(instance) for candidate in enum):
+    if _is_sequence(enum) and not any(_json_equal(candidate, instance) for candidate in enum):
         return (
             Violation(pointer, ERR_ENUM, "the value is not one of the allowed values"),
             *violations,

@@ -327,3 +327,12 @@ def test_a_configuration_value_pointer_escapes_the_token() -> None:
     violations = _validate_configuration({"configuration": {"x/y": 5}}, None)
 
     assert [v.pointer for v in violations] == ["/configuration/x~1y"]
+
+
+def test_enum_keeps_booleans_distinct_from_integers() -> None:
+    assert [v.code for v in validate_instance({"type": "integer", "enum": [True]}, 1)] == [ERR_ENUM]
+    assert validate_instance({"type": "integer", "enum": [1]}, 1) == ()
+    assert [v.code for v in validate_instance({"type": "array", "enum": [[True]]}, [1])] == [
+        ERR_ENUM
+    ]
+    assert validate_instance({"type": "array", "enum": [[True]]}, [True]) == ()
