@@ -16,7 +16,6 @@ import json
 from collections.abc import Mapping
 from copy import deepcopy
 from dataclasses import dataclass
-from types import MappingProxyType
 from typing import Any
 
 from greenhouses.core.domain.identity import AutomationId
@@ -36,7 +35,12 @@ from greenhouses.core.manifest.errors import (
     ManifestError,
     Violation,
 )
-from greenhouses.core.manifest.schema import validate_instance, validate_schema
+from greenhouses.core.manifest.schema import (
+    _escape_token,
+    freeze,
+    validate_instance,
+    validate_schema,
+)
 
 MANIFEST_VERSION = "1"
 
@@ -127,6 +131,7 @@ class RoleDescriptor:
             violations += validate_schema(schema, f"/{version}")
         if violations:
             raise ManifestError(violations)
+        object.__setattr__(self, "configuration_schemas", freeze(self.configuration_schemas))
 
 
 @dataclass(frozen=True, slots=True)
@@ -207,10 +212,12 @@ def _convert(value: Any, pointer: str, depth: int, violations: list[Violation]) 
             if key in result:
                 violations.append(
                     Violation(
-                        f"{pointer}/{key}", ERR_DUPLICATE_KEY, "the key appears more than once"
+                        f"{pointer}/{_escape_token(key)}",
+                        ERR_DUPLICATE_KEY,
+                        "the key appears more than once",
                     )
                 )
-            result[key] = _convert(item, f"{pointer}/{key}", depth + 1, violations)
+            result[key] = _convert(item, f"{pointer}/{_escape_token(key)}", depth + 1, violations)
         return result
     if isinstance(value, list):
         return [
@@ -338,7 +345,7 @@ def _validate_capabilities(
 
 def _build(data: Mapping[str, Any]) -> Manifest:
     """Build a manifest from validated data."""
-    configuration = MappingProxyType(dict(data["configuration"]))
+    configuration = freeze(dict(data["configuration"]))
     capabilities = [
         Capability(name=entry["name"], secret=entry["secret"])
         for entry in data.get("capabilities", [])

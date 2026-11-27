@@ -16,6 +16,7 @@ from greenhouses.core.domain.configuration import Configuration, ExecutionPolicy
 from greenhouses.core.domain.identity import AutomationId
 from greenhouses.core.domain.secrets import Capability
 from greenhouses.core.manifest import Manifest
+from greenhouses.core.manifest.schema import freeze
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,6 +55,6 @@ def definition_from_manifest(manifest: Manifest) -> AutomationDefinition:
         role=manifest.role,
         configuration_version=manifest.configuration_version,
         capabilities=manifest.capabilities,
-        parameters=dict(manifest.configuration),
+        parameters=freeze(manifest.configuration),
         lease_ttl_seconds=manifest.lease_ttl_seconds,
     )

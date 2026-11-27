@@ -15,8 +15,9 @@ validation deterministic and auditable.
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping, Sequence
-from typing import TypeGuard
+from collections.abc import Iterator, Mapping, Sequence
+from copy import deepcopy
+from typing import Any, TypeGuard
 
 from greenhouses.core.manifest.errors import (
     ERR_ENUM,
@@ -108,9 +109,8 @@ def _validate_subschemas(schema: Mapping[str, object], pointer: str) -> list[Vio
                 violations += validate_schema(
                     sub_schema, f"{pointer}/properties/{_escape_token(key)}"
                 )
-    items = schema.get("items")
-    if items is not None:
-        violations += validate_schema(items, f"{pointer}/items")
+    if "items" in schema:
+        violations += validate_schema(schema["items"], f"{pointer}/items")
     return violations
 
 
@@ -163,16 +163,14 @@ def _validate_keyword_placement(
 def _validate_keyword_values(schema: Mapping[str, object], pointer: str) -> list[Violation]:
     """Refuse a keyword whose own value is not the shape the subset requires."""
     violations: list[Violation] = []
-    required = schema.get("required")
-    if required is not None and not _is_string_sequence(required):
+    if "required" in schema and not _is_string_sequence(schema["required"]):
         violations.append(
             Violation(f"{pointer}/required", ERR_SCHEMA, "required must be an array of strings")
         )
-    enum = schema.get("enum")
-    if enum is not None and not _is_sequence(enum):
+    if "enum" in schema and not _is_sequence(schema["enum"]):
         violations.append(Violation(f"{pointer}/enum", ERR_SCHEMA, "enum must be an array"))
-    pattern = schema.get("pattern")
-    if pattern is not None:
+    if "pattern" in schema:
+        pattern = schema["pattern"]
         if not isinstance(pattern, str):
             violations.append(
                 Violation(f"{pointer}/pattern", ERR_SCHEMA, "pattern must be a string")
@@ -185,12 +183,46 @@ def _validate_keyword_values(schema: Mapping[str, object], pointer: str) -> list
                     Violation(f"{pointer}/pattern", ERR_SCHEMA, "pattern must be a valid regex")
                 )
     for keyword in _BOUND_KEYWORDS:
-        value = schema.get(keyword)
-        if value is not None and not _is_integer(value):
+        if keyword in schema and not _is_integer(schema[keyword]):
             violations.append(
                 Violation(f"{pointer}/{keyword}", ERR_SCHEMA, "the bound must be an integer")
             )
     return violations
+
+
+class FrozenMapping(Mapping[str, Any]):
+    """An immutable mapping that deep-copies and compares like a plain mapping."""
+
+    __slots__ = ("_items",)
+
+    def __init__(self, items: Mapping[str, Any]) -> None:
+        self._items = dict(items)
+
+    def __getitem__(self, key: str) -> Any:
+        return self._items[key]
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self._items)
+
+    def __len__(self) -> int:
+        return len(self._items)
+
+    def __eq__(self, other: object) -> bool:
+        if isinstance(other, Mapping):
+            return dict(self._items) == dict(other)
+        return NotImplemented
+
+    def __deepcopy__(self, memo: dict[int, Any]) -> FrozenMapping:
+        return FrozenMapping({key: deepcopy(item, memo) for key, item in self._items.items()})
+
+
+def freeze(value: Any) -> Any:
+    """Return an immutable snapshot of validated data, nested structures included."""
+    if isinstance(value, Mapping):
+        return FrozenMapping({key: freeze(item) for key, item in value.items()})
+    if isinstance(value, list | tuple):
+        return tuple(freeze(item) for item in value)
+    return value
 
 
 def _escape_token(token: str) -> str:
@@ -226,7 +258,7 @@ def validate_instance(
     else:
         violations = _validate_array(schema, instance, pointer)
     enum = schema.get("enum")
-    if _is_sequence(enum) and instance not in enum:
+    if _is_sequence(enum) and freeze(instance) not in enum:
         return (
             Violation(pointer, ERR_ENUM, "the value is not one of the allowed values"),
             *violations,
@@ -296,11 +328,6 @@ def _validate_integer(
     if not _is_integer(instance):
         return (Violation(pointer, ERR_TYPE, "expected an integer"),)
     violations: list[Violation] = []
-    enum = schema.get("enum")
-    if _is_sequence(enum) and instance not in enum:
-        violations.append(
-            Violation(pointer, ERR_ENUM, "the value is not one of the allowed values")
-        )
     minimum = schema.get("minimum")
     if _is_integer(minimum) and instance < minimum:
         violations.append(Violation(pointer, ERR_MINIMUM, "the value is below the minimum"))

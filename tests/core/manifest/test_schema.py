@@ -163,3 +163,26 @@ def test_pointer_tokens_are_escaped() -> None:
 
     assert [v.pointer for v in validate_instance(schema, {"x/y": 1})] == ["/x~1y"]
     assert [v.pointer for v in validate_instance(schema, {"x~y": 1})] == ["/x~0y"]
+
+
+def test_a_null_keyword_is_refused_at_load() -> None:
+    for schema in (
+        {"type": "object", "additionalProperties": False, "properties": {}, "required": None},
+        {"type": "string", "pattern": None},
+        {"type": "string", "minLength": None},
+        {"type": "array", "items": None},
+    ):
+        with pytest.raises(ManifestError):
+            _descriptor(schema)
+
+
+def test_a_descriptor_freezes_its_validated_schemas() -> None:
+    source = {"type": "object", "additionalProperties": False, "properties": {}}
+    descriptor = _descriptor(source)
+
+    source["properties"] = None
+    frozen = next(iter(descriptor.configuration_schemas.values()))
+
+    assert frozen["properties"] == {}
+    with pytest.raises(TypeError):
+        frozen["properties"] = None

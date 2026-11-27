@@ -33,6 +33,7 @@ from greenhouses.core.manifest import (
     ERR_UNSUPPORTED_CONFIGURATION_VERSION,
     ERR_UNSUPPORTED_MANIFEST_VERSION,
     LEASE_TTL_DEFAULT,
+    Manifest,
     ManifestError,
     RoleDescriptor,
     parse_manifest,
@@ -336,3 +337,24 @@ def test_parsing_touches_no_file(monkeypatch: pytest.MonkeyPatch) -> None:
     manifest = parse_manifest(text, DESCRIPTORS)
 
     assert manifest.automation == AutomationId("local-demo")
+
+
+def test_a_duplicate_key_pointer_escapes_the_token() -> None:
+    violations = _violations('{"x/y": 1, "x/y": 2}')
+
+    assert any(entry[0] == "/x~1y" for entry in violations)
+
+
+def test_definition_parameters_are_immutable_after_conversion() -> None:
+    manifest = Manifest(
+        manifest_version="1",
+        automation=AutomationId("example"),
+        role="example",
+        configuration_version="1",
+        configuration={"mode": "safe"},
+        capabilities=(),
+        lease_ttl_seconds=60,
+    )
+
+    with pytest.raises(TypeError):
+        definition_from_manifest(manifest).parameters["mode"] = "dangerous"
