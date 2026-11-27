@@ -3,7 +3,7 @@
   "properties": {
     "automation": {
       "maxLength": 63,
-      "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+      "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*(?![\\s\\S])",
       "type": "string"
     },
     "capabilities": {
@@ -16,7 +16,7 @@
           },
           "secret": {
             "maxLength": 63,
-            "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+            "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*(?![\\s\\S])",
             "type": "string"
           }
         },

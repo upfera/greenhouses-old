@@ -46,7 +46,7 @@ MANIFEST_VERSION = "1"
 # The name grammar shared by an automation identity and a secret reference name:
 # a leading lowercase letter, then lowercase letters, digits or single hyphens,
 # at most 63 characters. A trailing or doubled hyphen is not a name.
-NAME_PATTERN = r"^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+NAME_PATTERN = r"^[a-z][a-z0-9]*(?:-[a-z0-9]+)*(?![\s\S])"
 NAME_MAX_LENGTH = 63
 
 LEASE_TTL_MIN = 1
@@ -299,7 +299,7 @@ def _validate_configuration(
         return [Violation(_CONFIGURATION_POINTER, ERR_TYPE, "expected an object")]
     violations = [
         Violation(
-            f"{_CONFIGURATION_POINTER}/{key}",
+            f"{_CONFIGURATION_POINTER}/{_escape_token(key)}",
             ERR_TYPE,
             "configuration values must be strings in version 1",
         )

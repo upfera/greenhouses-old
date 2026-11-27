@@ -27,7 +27,12 @@ from greenhouses.core.manifest import (
     validate_instance,
     validate_schema,
 )
-from greenhouses.core.manifest.model import _validate_capabilities
+from greenhouses.core.manifest.model import (
+    MANIFEST_ENVELOPE_SCHEMA,
+    NAME_PATTERN,
+    _validate_capabilities,
+    _validate_configuration,
+)
 from greenhouses.core.manifest.schema import FrozenMapping
 
 
@@ -304,3 +309,21 @@ def test_the_envelope_export_cannot_relax_the_parser(
 
     with pytest.raises(ManifestError):
         parse_manifest('{"surprise": "x"}', {})
+
+
+def test_a_trailing_newline_is_refused_in_names() -> None:
+    schema = {"type": "string", "pattern": NAME_PATTERN}
+
+    assert validate_instance(schema, "local-demo") == ()
+    assert validate_instance(schema, "local-demo\n") != ()
+    assert validate_instance(schema, "execution-token\n") != ()
+    assert (
+        validate_instance(MANIFEST_ENVELOPE_SCHEMA["properties"]["automation"], "local-demo\n")
+        != ()
+    )
+
+
+def test_a_configuration_value_pointer_escapes_the_token() -> None:
+    violations = _validate_configuration({"configuration": {"x/y": 5}}, None)
+
+    assert [v.pointer for v in violations] == ["/configuration/x~1y"]
