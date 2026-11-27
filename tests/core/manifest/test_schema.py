@@ -133,3 +133,33 @@ def test_validate_instance_reports_integer_bounds_and_item_count() -> None:
     assert {v.code for v in validate_instance(integer_schema, 4)} == {ERR_MAXIMUM}
     assert {v.code for v in validate_instance(integer_schema, True)} == {ERR_TYPE}
     assert {v.code for v in validate_instance(array_schema, [1, 2])} == {ERR_MAX_ITEMS}
+
+
+def test_a_null_properties_is_refused_at_load() -> None:
+    with pytest.raises(ManifestError):
+        _descriptor({"type": "object", "additionalProperties": False, "properties": None})
+
+
+def test_enum_is_enforced_for_an_object_instance() -> None:
+    schema = {
+        "type": "object",
+        "additionalProperties": False,
+        "properties": {"mode": {"type": "string"}},
+        "enum": [{"mode": "safe"}],
+    }
+
+    violations = validate_instance(schema, {"mode": "dangerous"})
+
+    assert [v.code for v in violations] == [ERR_ENUM]
+
+
+def test_pattern_matches_anywhere_as_json_schema_requires() -> None:
+    assert validate_instance({"type": "string", "pattern": "foo"}, "prefix foo suffix") == ()
+    assert validate_instance({"type": "string", "pattern": "^foo$"}, "prefix foo") != ()
+
+
+def test_pointer_tokens_are_escaped() -> None:
+    schema = {"type": "object", "additionalProperties": False, "properties": {}}
+
+    assert [v.pointer for v in validate_instance(schema, {"x/y": 1})] == ["/x~1y"]
+    assert [v.pointer for v in validate_instance(schema, {"x~y": 1})] == ["/x~0y"]

@@ -97,15 +97,17 @@ def validate_schema(schema: object, pointer: str = "") -> tuple[Violation, ...]:
 def _validate_subschemas(schema: Mapping[str, object], pointer: str) -> list[Violation]:
     """Validate the nested schemas a schema declares."""
     violations: list[Violation] = []
-    properties = schema.get("properties")
-    if properties is not None:
+    if "properties" in schema:
+        properties = schema["properties"]
         if not isinstance(properties, Mapping):
             violations.append(
                 Violation(f"{pointer}/properties", ERR_SCHEMA, "properties must be an object")
             )
         else:
             for key, sub_schema in properties.items():
-                violations += validate_schema(sub_schema, f"{pointer}/properties/{key}")
+                violations += validate_schema(
+                    sub_schema, f"{pointer}/properties/{_escape_token(key)}"
+                )
     items = schema.get("items")
     if items is not None:
         violations += validate_schema(items, f"{pointer}/items")
@@ -191,6 +193,11 @@ def _validate_keyword_values(schema: Mapping[str, object], pointer: str) -> list
     return violations
 
 
+def _escape_token(token: str) -> str:
+    """Escape a JSON Pointer reference token as the specification requires."""
+    return token.replace("~", "~0").replace("/", "~1")
+
+
 def _is_sequence(value: object) -> TypeGuard[Sequence[object]]:
     return isinstance(value, Sequence) and not isinstance(value, str | bytes)
 
@@ -206,16 +213,25 @@ def validate_instance(
 ) -> tuple[Violation, ...]:
     """Return the ways ``instance`` fails ``schema``, or an empty tuple.
 
-    The schema is assumed to have passed :func:`validate_schema`.
+    The schema is assumed to have passed :func:`validate_schema`. Every detected
+    problem is reported, not only the first.
     """
     schema_type = schema["type"]
     if schema_type == "object":
-        return _validate_object(schema, instance, pointer)
-    if schema_type == "string":
-        return _validate_string(schema, instance, pointer)
-    if schema_type == "integer":
-        return _validate_integer(schema, instance, pointer)
-    return _validate_array(schema, instance, pointer)
+        violations = _validate_object(schema, instance, pointer)
+    elif schema_type == "string":
+        violations = _validate_string(schema, instance, pointer)
+    elif schema_type == "integer":
+        violations = _validate_integer(schema, instance, pointer)
+    else:
+        violations = _validate_array(schema, instance, pointer)
+    enum = schema.get("enum")
+    if _is_sequence(enum) and instance not in enum:
+        return (
+            Violation(pointer, ERR_ENUM, "the value is not one of the allowed values"),
+            *violations,
+        )
+    return violations
 
 
 def _validate_object(
@@ -236,10 +252,16 @@ def _validate_object(
         for key, value in instance.items():
             sub_schema = properties.get(key)
             if isinstance(sub_schema, Mapping):
-                violations += validate_instance(sub_schema, value, f"{pointer}/{key}")
+                violations += validate_instance(
+                    sub_schema, value, f"{pointer}/{_escape_token(key)}"
+                )
             else:
                 violations.append(
-                    Violation(f"{pointer}/{key}", ERR_UNKNOWN_KEY, "an unknown key is not allowed")
+                    Violation(
+                        f"{pointer}/{_escape_token(key)}",
+                        ERR_UNKNOWN_KEY,
+                        "an unknown key is not allowed",
+                    )
                 )
     return tuple(violations)
 
@@ -250,13 +272,8 @@ def _validate_string(
     if not isinstance(instance, str):
         return (Violation(pointer, ERR_TYPE, "expected a string"),)
     violations: list[Violation] = []
-    enum = schema.get("enum")
-    if _is_sequence(enum) and instance not in enum:
-        violations.append(
-            Violation(pointer, ERR_ENUM, "the value is not one of the allowed values")
-        )
     pattern = schema.get("pattern")
-    if isinstance(pattern, str) and re.fullmatch(pattern, instance) is None:
+    if isinstance(pattern, str) and re.search(pattern, instance) is None:
         violations.append(
             Violation(pointer, ERR_INVALID_PATTERN, "the value does not match the required pattern")
         )
