@@ -90,14 +90,26 @@ def validate_schema(schema: object, pointer: str = "") -> tuple[Violation, ...]:
             )
         )
     violations += _validate_keyword_placement(schema, schema_type, pointer)
+    violations += _validate_subschemas(schema, pointer)
+    return tuple(violations)
+
+
+def _validate_subschemas(schema: Mapping[str, object], pointer: str) -> list[Violation]:
+    """Validate the nested schemas a schema declares."""
+    violations: list[Violation] = []
     properties = schema.get("properties")
-    if isinstance(properties, Mapping):
-        for key, sub_schema in properties.items():
-            violations += validate_schema(sub_schema, f"{pointer}/properties/{key}")
+    if properties is not None:
+        if not isinstance(properties, Mapping):
+            violations.append(
+                Violation(f"{pointer}/properties", ERR_SCHEMA, "properties must be an object")
+            )
+        else:
+            for key, sub_schema in properties.items():
+                violations += validate_schema(sub_schema, f"{pointer}/properties/{key}")
     items = schema.get("items")
     if items is not None:
         violations += validate_schema(items, f"{pointer}/items")
-    return tuple(violations)
+    return violations
 
 
 def _validate_keyword_placement(
@@ -184,7 +196,9 @@ def _is_sequence(value: object) -> TypeGuard[Sequence[object]]:
 
 
 def _is_string_sequence(value: object) -> TypeGuard[Sequence[str]]:
-    return _is_sequence(value) and all(isinstance(item, str) for item in value)
+    if not _is_sequence(value):
+        return False
+    return all(isinstance(item, str) for item in value)
 
 
 def validate_instance(

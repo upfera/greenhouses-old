@@ -273,7 +273,11 @@ def test_violations_sort_with_numeric_array_index_awareness() -> None:
 def test_parsing_the_same_invalid_input_twice_is_identical() -> None:
     text = (FIXTURES / "unknown_key.json").read_text()
 
-    assert _violations(text) == _violations(text)
+    first = _violations(text)
+    second = _violations(text)
+
+    assert first
+    assert first == second
 
 
 def test_a_duplicate_key_inside_a_capability_is_rejected() -> None:

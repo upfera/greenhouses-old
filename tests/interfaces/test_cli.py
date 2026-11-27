@@ -7,6 +7,8 @@ import io
 import os
 from typing import Any
 
+import pytest
+
 from greenhouses.cli import main
 from greenhouses.fakes.provider import InMemoryProvider
 
@@ -126,3 +128,13 @@ def test_an_empty_item_is_a_usage_error(capsys: Any) -> None:
     assert captured.err != ""
     assert captured.out == ""
     assert "Traceback" not in captured.err
+
+
+def test_an_invalid_automation_is_a_cli_diagnostic(capsys: pytest.CaptureFixture[str]) -> None:
+    """An invalid --automation value is reported, never raised as a traceback."""
+    status = main(["run", "--automation", "Bad Name"])
+    captured = capsys.readouterr()
+
+    assert status != 0
+    assert "Traceback" not in captured.err
+    assert captured.err.strip()

@@ -16,6 +16,7 @@ import json
 from collections.abc import Mapping
 from copy import deepcopy
 from dataclasses import dataclass
+from types import MappingProxyType
 from typing import Any
 
 from greenhouses.core.domain.identity import AutomationId
@@ -274,18 +275,31 @@ def _envelope_structure_schema() -> Mapping[str, Any]:
     return schema
 
 
+_CONFIGURATION_POINTER = "/configuration"
+
+
 def _validate_configuration(
     data: Mapping[str, Any], role_schema: Mapping[str, Any] | None
 ) -> list[Violation]:
-    """Check that configuration is present, is an object, and matches the role schema."""
+    """Check that configuration is present, string-valued, and matches the role schema."""
     if "configuration" not in data:
-        return [Violation("/configuration", ERR_REQUIRED, "a required key is missing")]
+        return [Violation(_CONFIGURATION_POINTER, ERR_REQUIRED, "a required key is missing")]
     configuration = data["configuration"]
     if not isinstance(configuration, Mapping):
-        return [Violation("/configuration", ERR_TYPE, "expected an object")]
+        return [Violation(_CONFIGURATION_POINTER, ERR_TYPE, "expected an object")]
+    violations = [
+        Violation(
+            f"{_CONFIGURATION_POINTER}/{key}",
+            ERR_TYPE,
+            "configuration values must be strings in version 1",
+        )
+        for key, value in configuration.items()
+        if not isinstance(value, str)
+    ]
     if role_schema is None:
-        return []
-    return list(validate_instance(role_schema, configuration, "/configuration"))
+        return violations
+    violations += validate_instance(role_schema, configuration, _CONFIGURATION_POINTER)
+    return violations
 
 
 def _validate_capabilities(
@@ -324,7 +338,7 @@ def _validate_capabilities(
 
 def _build(data: Mapping[str, Any]) -> Manifest:
     """Build a manifest from validated data."""
-    configuration: dict[str, str] = dict(data["configuration"])
+    configuration = MappingProxyType(dict(data["configuration"]))
     capabilities = [
         Capability(name=entry["name"], secret=entry["secret"])
         for entry in data.get("capabilities", [])
