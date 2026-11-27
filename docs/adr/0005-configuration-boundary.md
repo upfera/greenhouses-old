@@ -1,6 +1,6 @@
 # ADR 0005: The configuration boundary
 
-- Status: accepted
+- Status: accepted; partly superseded by [ADR 0006](0006-manifest-and-closed-schemas.md)
 - Date: 2026-11-20
 
 ## Context
@@ -55,8 +55,8 @@ can be designed against the automations that need it, without reshaping the life
   not understand.
 - Adding a real manifest later means replacing `AutomationDefinition` construction and widening
   `Configuration`, not changing the lifecycle or the ports.
-- The `parameters` mapping flows from a trigger into an `ExecutionRequest` unchanged, ready to be
-  validated by a schema later.
+- The `parameters` mapping is resolved with the definition's parameters taking precedence over a
+  trigger's, ready to be validated by a schema later.
 
 ## Trigger parameters never override the definition
 

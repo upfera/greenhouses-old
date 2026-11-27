@@ -1,0 +1,135 @@
+"""The closed schema subset: what is accepted and what is refused at load time.
+
+A schema that uses a keyword outside the subset, or that leaves an object open,
+is refused when the descriptor is built, never at validation time.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+
+from greenhouses.core.manifest import (
+    ERR_ENUM,
+    ERR_INVALID_PATTERN,
+    ERR_MAX_ITEMS,
+    ERR_MAX_LENGTH,
+    ERR_MAXIMUM,
+    ERR_MINIMUM,
+    ERR_REQUIRED,
+    ERR_TYPE,
+    ERR_UNKNOWN_KEY,
+    ManifestError,
+    RoleDescriptor,
+    validate_instance,
+    validate_schema,
+)
+
+
+def _descriptor(schema: Any) -> RoleDescriptor:
+    return RoleDescriptor(
+        name="example",
+        configuration_schemas={"1": schema},
+        capability_names=frozenset(),
+    )
+
+
+def test_a_closed_object_schema_is_accepted() -> None:
+    descriptor = _descriptor(
+        {
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {
+                "mode": {"type": "string", "enum": ["safe", "fast"]},
+                "note": {"type": "string", "maxLength": 10},
+            },
+        }
+    )
+
+    assert descriptor.name == "example"
+
+
+def test_an_array_schema_is_accepted() -> None:
+    descriptor = _descriptor(
+        {
+            "type": "array",
+            "maxItems": 2,
+            "items": {"type": "integer", "minimum": 0, "maximum": 5},
+        }
+    )
+
+    assert descriptor.configuration_schemas["1"]["type"] == "array"
+
+
+@pytest.mark.parametrize(
+    "schema",
+    [
+        {"type": "object", "additionalProperties": False, "properties": {}, "$ref": "#/x"},
+        {"type": "object", "additionalProperties": False, "properties": {}, "format": "email"},
+        {"type": "object", "properties": {}},
+        {"type": "object", "additionalProperties": True, "properties": {}},
+        {"type": "boolean"},
+        {"type": "number"},
+        {"type": "string", "minLength": "one"},
+        {"type": "string", "pattern": "("},
+        {"type": "string", "minimum": 1},
+        {"type": "array", "items": {"type": "object"}},
+        {"type": "object", "additionalProperties": False, "properties": {"a": {"type": "object"}}},
+        {"type": "object", "additionalProperties": False, "required": "mode", "properties": {}},
+        {"type": "object", "additionalProperties": False, "enum": "x", "properties": {}},
+    ],
+)
+def test_a_schema_outside_the_subset_is_refused(schema: Any) -> None:
+    with pytest.raises(ManifestError):
+        _descriptor(schema)
+
+
+def test_validate_schema_names_the_unsupported_keyword() -> None:
+    violations = validate_schema({"type": "object", "additionalProperties": False, "$ref": "#/x"})
+
+    assert [v.code for v in violations] == ["ERR_SCHEMA"]
+    assert violations[0].pointer == "/$ref"
+
+
+def test_validate_instance_reports_enum_pattern_and_bounds() -> None:
+    schema: dict[str, object] = {
+        "type": "string",
+        "enum": ["a", "b"],
+        "pattern": "^a",
+        "maxLength": 1,
+    }
+
+    codes = {v.code for v in validate_instance(schema, "zz")}
+
+    assert codes == {ERR_ENUM, ERR_INVALID_PATTERN, ERR_MAX_LENGTH}
+
+
+def test_validate_instance_reports_required_and_unknown_keys() -> None:
+    schema: dict[str, object] = {
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["name"],
+        "properties": {"name": {"type": "string"}},
+    }
+
+    violations = validate_instance(schema, {"extra": 1})
+
+    assert {(v.pointer, v.code) for v in violations} == {
+        ("/name", ERR_REQUIRED),
+        ("/extra", ERR_UNKNOWN_KEY),
+    }
+
+
+def test_validate_instance_reports_integer_bounds_and_item_count() -> None:
+    integer_schema: dict[str, object] = {"type": "integer", "minimum": 1, "maximum": 3}
+    array_schema: dict[str, object] = {
+        "type": "array",
+        "maxItems": 1,
+        "items": {"type": "integer"},
+    }
+
+    assert {v.code for v in validate_instance(integer_schema, 0)} == {ERR_MINIMUM}
+    assert {v.code for v in validate_instance(integer_schema, 4)} == {ERR_MAXIMUM}
+    assert {v.code for v in validate_instance(integer_schema, True)} == {ERR_TYPE}
+    assert {v.code for v in validate_instance(array_schema, [1, 2])} == {ERR_MAX_ITEMS}

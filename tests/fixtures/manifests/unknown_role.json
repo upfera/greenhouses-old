@@ -1,0 +1,7 @@
+{
+  "manifest_version": "1",
+  "automation": "local-demo",
+  "role": "no-such-role",
+  "configuration_version": "1",
+  "configuration": {}
+}

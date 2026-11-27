@@ -1,8 +1,9 @@
 # Architecture
 
 Status: the core foundation is implemented. The eleven-step lifecycle runs end to end over
-in-memory ports, and the contracts, ports and boundaries below are enforced by tests. Later
-layers (real adapters, manifests, the full operator workflow) grow on top of this.
+in-memory ports, and the contracts, ports and boundaries below are enforced by tests. The
+versioned manifest format and its closed configuration schemas are implemented as a pure layer.
+Later layers (real adapters, a manifest loader, the full operator workflow) grow on top of this.
 
 ## Package structure
 
@@ -23,14 +24,18 @@ src/greenhouses/
 │   │   ├── publication.py     # Publication, PublicationReceipt
 │   │   ├── lifecycle.py       # RunState, Finalization, transitions, RunRecord
 │   │   └── revision.py        # compute_revision (the only hashing module)
-│   └── ports/             # the interfaces the flow consumes
-│       ├── clock.py           # Clock
-│       ├── provider.py        # WorkItemProvider
-│       ├── executor.py        # Executor
-│       ├── state.py           # RunStateStore, LeaseStore, Lease
-│       ├── secrets.py         # SecretStore
-│       ├── artifacts.py       # ArtifactStore
-│       └── roles.py           # Role
+│   ├── ports/             # the interfaces the flow consumes
+│   │   ├── clock.py           # Clock
+│   │   ├── provider.py        # WorkItemProvider
+│   │   ├── executor.py        # Executor
+│   │   ├── state.py           # RunStateStore, LeaseStore, Lease
+│   │   ├── secrets.py         # SecretStore
+│   │   ├── artifacts.py       # ArtifactStore
+│   │   └── roles.py           # Role
+│   └── manifest/          # versioned manifests and closed configuration schemas
+│       ├── errors.py          # ManifestError, Violation and the stable rule codes
+│       ├── schema.py          # the closed JSON Schema subset validator
+│       └── model.py           # Manifest, RoleDescriptor, the envelope schema, parsing
 ├── runtime/
 │   ├── definition.py      # AutomationDefinition
 │   ├── service.py         # RunService: the eleven steps
@@ -139,6 +144,24 @@ contains no flow logic, touches no network, filesystem or external service, and 
 fuller operator workflow can later be built on the same `RunService`. `--version`, `--help`,
 no-argument usage and the exit status for unknown arguments are unchanged.
 
+## Manifests and closed configuration schemas
+
+An automation is declared by a version-`"1"` JSON manifest: its identity, the role it runs, the
+versioned configuration that role accepts, the capabilities it may be granted, and its lease
+duration. Parsing and validation live in `core/manifest/` and are pure: text or a mapping in, a
+typed `Manifest` or a `ManifestError` out. Role-specific schemas live next to their role in
+`roles/` and are injected as `RoleDescriptor` values, so core never imports a role. The envelope
+schema is committed at [`docs/schemas/manifest-v1.json`](schemas/manifest-v1.json) with a drift
+test; the format is documented in [`docs/manifest.md`](manifest.md).
+
+The validator supports a closed subset of JSON Schema and refuses any other keyword, including
+`$ref`, when a schema is loaded. A manifest cannot carry a secret value, code, prompts, identity
+or permission policy; a capability names a secret by reference, and the reference name is checked
+against the same grammar as an automation identity. The local environment builds its definition
+by parsing an embedded example manifest through this path, so the flow exercises the manifest end
+to end. The decisions are recorded in [ADR 0006](adr/0006-manifest-and-closed-schemas.md), which
+partly supersedes [ADR 0005](adr/0005-configuration-boundary.md).
+
 ## Implemented and planned
 
 Implemented:
@@ -149,6 +172,8 @@ Implemented:
 - The core domain contracts, the state machine and the ports.
 - The `runtime` orchestration of the eleven steps, the synthetic role, and in-memory fakes for
   every port.
+- The versioned manifest model, the closed schema validator and the synthetic role's descriptor
+  ([ADR 0006](adr/0006-manifest-and-closed-schemas.md)).
 - Reusable contract suites under `tests/contracts/` that any adapter runs unchanged.
 - Clone-based maintainer installation through `install.sh`.
 
@@ -156,8 +181,7 @@ Planned, not implemented:
 
 - Real provider and executor adapters (the ADR on port boundaries fixes the executor contract so
   they can be added without changing it).
-- A versioned manifest format and closed configuration schemas
-  ([ADR 0005](adr/0005-configuration-boundary.md)).
+- A manifest loader, file reading and the operator workflow that consumes manifests.
 - The full operator workflow (validate, build, plan, apply, status, dispatch), persistent state
   and the factory roles.
 - Profiles and further port catalogue entries, each added together with its first caller.

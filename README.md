@@ -9,9 +9,12 @@ This repository currently provides the core foundation: the generic contracts (`
 `Revision`, `Artifact`, `Finalization`) and the documented state machine, the runtime that
 orchestrates the eleven-step lifecycle, one synthetic role, in-memory implementations of every
 port, and the installable `greenhouses` command. The flow runs end to end offline through
-`greenhouses run`, with no network and no vendor service. Real provider and executor adapters,
-manifests and the full operator workflow are later work; the contracts and boundaries of the core are settled for this foundation, while the manifest system and the operator workflow remain open
-so those can be added without reshaping the core.
+`greenhouses run`, with no network and no vendor service. The versioned manifest format and its
+closed configuration schemas are also defined, as a pure layer in `greenhouses.core.manifest`
+(see [`docs/manifest.md`](docs/manifest.md)); a manifest loader and the full operator workflow are
+later work. Real provider and executor adapters are later work too; the contracts and boundaries
+of the core are settled for this foundation, while the loader and the operator workflow remain
+open so those can be added without reshaping the core.
 
 ## Prerequisites
 
@@ -58,5 +61,6 @@ Tests run only via `uv run --locked --group test --no-build pytest`. Running `py
 is not supported.
 
 See [`AGENTS.md`](AGENTS.md) for the engineering and architecture rules,
-[`docs/architecture.md`](docs/architecture.md) for the current and planned structure, and
+[`docs/architecture.md`](docs/architecture.md) for the current and planned structure,
+[`docs/manifest.md`](docs/manifest.md) for the manifest format, and
 [`docs/adr/`](docs/adr/) for the decisions the core foundation rests on.
