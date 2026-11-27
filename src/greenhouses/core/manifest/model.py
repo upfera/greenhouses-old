@@ -190,13 +190,19 @@ def _decode(text: str) -> tuple[Any, tuple[Violation, ...]]:
     """
     try:
         raw = json.loads(text, object_pairs_hook=_Pairs)
-    except RecursionError as error:  # pragma: no cover
+    except RecursionError as error:
         raise ManifestError(
             (Violation("", ERR_DEPTH, "the document is nested too deeply"),)
         ) from error
     except json.JSONDecodeError as error:
         raise ManifestError(
             (Violation("", ERR_JSON, f"the document is not valid JSON: {error.msg}"),)
+        ) from error
+    except ValueError as error:
+        # An integer beyond the interpreter's conversion limit raises a plain
+        # ValueError rather than a JSONDecodeError, and must still fail closed.
+        raise ManifestError(
+            (Violation("", ERR_JSON, "the document contains a value outside the supported range"),)
         ) from error
     violations: list[Violation] = []
     return _convert(raw, "", 0, violations), tuple(violations)

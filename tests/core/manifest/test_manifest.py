@@ -173,6 +173,7 @@ EXPECTED_FIXTURES: dict[str, list[tuple[str, str]]] = {
     "invalid_secret.json": [("/capabilities/0/secret", ERR_INVALID_PATTERN)],
     "forbidden_field.json": [("/prompt", ERR_UNKNOWN_KEY)],
     "malformed.json": [("", ERR_JSON)],
+    "huge_integer.json": [("", ERR_JSON)],
 }
 
 
@@ -358,3 +359,23 @@ def test_definition_parameters_are_immutable_after_conversion() -> None:
 
     with pytest.raises(TypeError):
         definition_from_manifest(manifest).parameters["mode"] = "dangerous"
+
+
+def test_parsing_never_raises_anything_but_manifest_error() -> None:
+    cases = [
+        "",
+        "\ufeff{}",
+        '{"lease_ttl_seconds": NaN}',
+        '{"lease_ttl_seconds": Infinity}',
+        '{"automation": "\\ud800"}',
+        "[" * 100_000 + "]" * 100_000,
+        '{"lease_ttl_seconds": ' + "9" * 5000 + "}",
+    ]
+
+    for text in cases:
+        try:
+            parse_manifest(text, DESCRIPTORS)
+        except ManifestError:
+            continue
+        except Exception as error:  # noqa: BLE001
+            pytest.fail(f"{type(error).__name__} escaped parse_manifest")

@@ -6,7 +6,7 @@ capabilities it may be granted, and its lease duration. It is a JSON document.
 YAML and TOML are out of scope.
 
 Parsing and validation live in `greenhouses.core.manifest`. They are pure: text
-or a mapping goes in, a typed `Manifest` or a `ManifestError` comes out. Nothing
+or a mapping goes in, a typed `Manifest` or a `ManifestError` comes out. That holds for every input, including text the decoder itself refuses, such as an integer beyond the interpreter's conversion limit. Nothing
 here reads a file, the environment or the network. Role-specific schemas live
 next to their role in `greenhouses.roles` and are injected as `RoleDescriptor`
 values; core never imports a role.
