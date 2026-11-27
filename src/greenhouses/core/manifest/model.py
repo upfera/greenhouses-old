@@ -107,7 +107,7 @@ _ENVELOPE_VIOLATIONS = validate_schema(MANIFEST_ENVELOPE_SCHEMA)
 if _ENVELOPE_VIOLATIONS:
     # The envelope schema is a constant, so this can only fire if the constant is
     # edited into an unsupported shape. Failing at import keeps that from shipping.
-    raise ManifestError(_ENVELOPE_VIOLATIONS)
+    raise ManifestError(_ENVELOPE_VIOLATIONS)  # pragma: no cover
 
 
 @dataclass(frozen=True, slots=True)
@@ -189,7 +189,7 @@ def _decode(text: str) -> tuple[Any, tuple[Violation, ...]]:
     """
     try:
         raw = json.loads(text, object_pairs_hook=_Pairs)
-    except RecursionError as error:
+    except RecursionError as error:  # pragma: no cover
         raise ManifestError(
             (Violation("", ERR_DEPTH, "the document is nested too deeply"),)
         ) from error

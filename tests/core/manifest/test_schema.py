@@ -16,6 +16,7 @@ from greenhouses.core.manifest import (
     ERR_MAX_ITEMS,
     ERR_MAX_LENGTH,
     ERR_MAXIMUM,
+    ERR_MIN_LENGTH,
     ERR_MINIMUM,
     ERR_REQUIRED,
     ERR_TYPE,
@@ -25,6 +26,8 @@ from greenhouses.core.manifest import (
     validate_instance,
     validate_schema,
 )
+from greenhouses.core.manifest.model import _validate_capabilities
+from greenhouses.core.manifest.schema import FrozenMapping
 
 
 def _descriptor(schema: Any) -> RoleDescriptor:
@@ -186,3 +189,69 @@ def test_a_descriptor_freezes_its_validated_schemas() -> None:
     assert frozen["properties"] == {}
     with pytest.raises(TypeError):
         frozen["properties"] = None
+
+
+def test_malformed_keyword_values_are_reported() -> None:
+    for schema in (
+        {"type": "object", "additionalProperties": False, "properties": {}, "required": 5},
+        {"type": "string", "enum": 5},
+        {"type": "string", "pattern": 5},
+        {"type": "string", "pattern": "("},
+        {"type": "string", "minLength": 1.5},
+    ):
+        assert validate_schema(schema) != ()
+
+
+def test_a_descriptor_needs_a_name() -> None:
+    with pytest.raises(ManifestError):
+        RoleDescriptor(
+            name="",
+            configuration_schemas={"1": {"type": "string"}},
+            capability_names=frozenset(),
+        )
+
+
+def test_a_frozen_mapping_behaves_like_a_mapping() -> None:
+    frozen = FrozenMapping({"a": 1})
+
+    assert len(frozen) == 1
+    assert list(frozen) == ["a"]
+    assert frozen["a"] == 1
+    assert frozen == {"a": 1}
+    assert frozen != 5
+
+
+def test_wrong_instance_types_are_reported() -> None:
+    object_schema = {"type": "object", "additionalProperties": False, "properties": {}}
+
+    assert [v.code for v in validate_instance(object_schema, 5)] == [ERR_TYPE]
+    assert [v.code for v in validate_instance({"type": "string"}, 5)] == [ERR_TYPE]
+    assert [v.code for v in validate_instance({"type": "integer"}, "x")] == [ERR_TYPE]
+    assert [
+        v.code for v in validate_instance({"type": "array", "items": {"type": "string"}}, 5)
+    ] == [ERR_TYPE]
+
+
+def test_length_bounds_are_reported() -> None:
+    assert [v.code for v in validate_instance({"type": "string", "maxLength": 2}, "abc")] == [
+        ERR_MAX_LENGTH
+    ]
+    assert [v.code for v in validate_instance({"type": "string", "minLength": 5}, "abc")] == [
+        ERR_MIN_LENGTH
+    ]
+
+
+def test_capability_entries_of_another_shape_are_skipped() -> None:
+    assert _validate_capabilities([5], None) == []
+    assert _validate_capabilities([{"name": 5}], None) == []
+
+
+def test_keywords_outside_their_type_are_refused() -> None:
+    for schema in (
+        {"type": "string", "additionalProperties": False},
+        {"type": "string", "required": ["a"]},
+        {"type": "integer", "pattern": "x"},
+        {"type": "string", "items": {"type": "string"}},
+        {"type": "string", "maxItems": 1},
+    ):
+        assert validate_schema(schema) != ()
