@@ -1,0 +1,9 @@
+{
+  "manifest_version": "1",
+  "automation": "local-demo",
+  "role": "synthetic",
+  "configuration_version": "1",
+  "configuration": {"mode": "safe"},
+  "capabilities": [{"name": "summarize", "secret": "execution-token"}],
+  "lease_ttl_seconds": 60
+}

@@ -1,0 +1,62 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "automation": {
+      "maxLength": 63,
+      "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*(?![\\s\\S])",
+      "type": "string"
+    },
+    "capabilities": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "secret": {
+            "maxLength": 63,
+            "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*(?![\\s\\S])",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "secret"
+        ],
+        "type": "object"
+      },
+      "maxItems": 64,
+      "type": "array"
+    },
+    "configuration": {
+      "additionalProperties": false,
+      "properties": {},
+      "type": "object"
+    },
+    "configuration_version": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "lease_ttl_seconds": {
+      "maximum": 3600,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "manifest_version": {
+      "type": "string"
+    },
+    "role": {
+      "minLength": 1,
+      "type": "string"
+    }
+  },
+  "required": [
+    "manifest_version",
+    "automation",
+    "role",
+    "configuration_version",
+    "configuration"
+  ],
+  "type": "object"
+}

@@ -19,6 +19,7 @@ from typing import Never
 from greenhouses import __version__
 from greenhouses.core.domain.identity import AutomationId
 from greenhouses.core.domain.lifecycle import Finalization, RunRecord
+from greenhouses.core.manifest import ManifestError
 from greenhouses.fakes.local import (
     DEFAULT_AUTOMATION,
     DEFAULT_ITEM_ID,
@@ -122,6 +123,11 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def exit_status_of(exc: _ParserExit) -> int:
+    """Return the status a parser diagnostic carries."""
+    return exc.status
+
+
 def main(argv: list[str] | None = None) -> int:
     """Run the CLI and return its exit status without terminating the caller."""
     args = sys.argv[1:] if argv is None else list(argv)
@@ -138,4 +144,10 @@ def main(argv: list[str] | None = None) -> int:
     if not args or handler is None:
         parser.print_help()
         return 0
-    return int(handler(parsed))
+    try:
+        return int(handler(parsed))
+    except (ManifestError, ValueError) as exc:
+        try:
+            parser.error(str(exc))
+        except _ParserExit as exit_exc:
+            return exit_status_of(exc=exit_exc)

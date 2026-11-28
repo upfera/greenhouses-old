@@ -1,0 +1,11 @@
+{
+  "manifest_version": "1",
+  "automation": "local-demo",
+  "role": "synthetic",
+  "configuration_version": "1",
+  "configuration": {},
+  "capabilities": [
+    {"name": "summarize", "secret": "execution-token"},
+    {"name": "summarize", "secret": "execution-token"}
+  ]
+}
