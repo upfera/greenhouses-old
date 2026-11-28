@@ -59,16 +59,15 @@ def test_a_closed_object_schema_is_accepted() -> None:
     assert descriptor.name == "example"
 
 
-def test_an_array_schema_is_accepted() -> None:
-    descriptor = _descriptor(
-        {
-            "type": "array",
-            "maxItems": 2,
-            "items": {"type": "integer", "minimum": 0, "maximum": 5},
-        }
-    )
-
-    assert descriptor.configuration_schemas["1"]["type"] == "array"
+def test_an_array_configuration_schema_is_refused() -> None:
+    with pytest.raises(ManifestError):
+        _descriptor(
+            {
+                "type": "array",
+                "maxItems": 2,
+                "items": {"type": "integer", "minimum": 0, "maximum": 5},
+            }
+        )
 
 
 @pytest.mark.parametrize(
@@ -267,7 +266,9 @@ def test_a_descriptor_normalises_its_capability_names() -> None:
     caps = {"read"}
     descriptor = RoleDescriptor(
         name="example",
-        configuration_schemas={"1": {"type": "string"}},
+        configuration_schemas={
+            "1": {"type": "object", "additionalProperties": False, "properties": {}}
+        },
         capability_names=caps,  # type: ignore[arg-type]
     )
 
@@ -336,3 +337,23 @@ def test_enum_keeps_booleans_distinct_from_integers() -> None:
         ERR_ENUM
     ]
     assert validate_instance({"type": "array", "enum": [[True]]}, [True]) == ()
+
+
+def test_a_descriptor_refuses_a_schema_version_one_cannot_serve() -> None:
+    schemas = (
+        {"type": "array", "items": {"type": "string"}},
+        {"type": "string"},
+        {
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {"count": {"type": "integer"}},
+        },
+    )
+
+    for schema in schemas:
+        with pytest.raises(ManifestError):
+            RoleDescriptor(
+                name="example",
+                configuration_schemas={"1": schema},
+                capability_names=frozenset(),
+            )

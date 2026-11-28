@@ -64,7 +64,7 @@ loaded. An object schema that does not set `additionalProperties: false` is
 refused too. There is no general JSON Schema implementation, no remote
 reference, and no YAML or TOML.
 
-Configuration values are strings in this version. The string, integer and array
+Configuration values are strings in this version. A role's configuration schema must therefore describe an object whose properties are strings; a descriptor that describes anything else is refused when the role is defined, not when its first manifest is parsed. The string, integer and array
 types exist for the envelope fields (`lease_ttl_seconds`, `capabilities`), while
 configuration parameters remain string key-values.
 

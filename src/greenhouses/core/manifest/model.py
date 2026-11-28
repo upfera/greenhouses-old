@@ -129,10 +129,34 @@ class RoleDescriptor:
         violations: list[Violation] = []
         for version, schema in self.configuration_schemas.items():
             violations += validate_schema(schema, f"/{version}")
+            violations += _configuration_schema_violations(schema, version)
         if violations:
             raise ManifestError(violations)
         object.__setattr__(self, "configuration_schemas", freeze(self.configuration_schemas))
         object.__setattr__(self, "capability_names", frozenset(self.capability_names))
+
+
+def _configuration_schema_violations(schema: Mapping[str, Any], version: str) -> list[Violation]:
+    """Check a role's configuration schema describes what version 1 can serve.
+
+    The configuration values are strings in this version, and the schema is
+    validated separately against them, so a schema this parser can never satisfy
+    is refused when the role is defined rather than when its first manifest fails.
+    """
+    root = f"/{version}"
+    if schema.get("type") != "object":
+        return [Violation(root, ERR_SCHEMA, "a configuration schema must describe an object")]
+    violations: list[Violation] = []
+    for name, property_schema in (schema.get("properties") or {}).items():
+        if property_schema.get("type") != "string":
+            violations.append(
+                Violation(
+                    f"{root}/properties/{name}",
+                    ERR_SCHEMA,
+                    "a configuration value must be a string",
+                )
+            )
+    return violations
 
 
 @dataclass(frozen=True, slots=True)
